@@ -283,7 +283,7 @@ class CaptureService : Service() {
         }
         // This full-screen layer never receives touch events.
         val p=LayoutParams(-1,-1,type,LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_NOT_TOUCHABLE or LayoutParams.FLAG_LAYOUT_IN_SCREEN,PixelFormat.TRANSLUCENT).apply{gravity=Gravity.TOP or Gravity.START}
-        overlayParams=p;overlayView=CaptureOverlayView(this,calibrationBounds,captureWidth,captureHeight,metricsWidth(),metricsHeight(),captureDensityDpi,resources.configuration.orientation);windowManager?.addView(overlayView,p)
+        overlayParams=p;overlayView=CaptureOverlayView(this,calibrationBounds,captureWidth,captureHeight,captureDensityDpi,resources.configuration.orientation);windowManager?.addView(overlayView,p)
         if(!saved)addCalibrationHandles()
     }
 
