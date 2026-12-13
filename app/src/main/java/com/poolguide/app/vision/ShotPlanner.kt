@@ -39,10 +39,17 @@ object ShotPlanner {
         val output = ArrayList<GuideLine>()
         val blockers = allBalls.filter { distance(it, cue) > ballRadius * 1.4 }
         var colorIndex = 0
+        var directOptions = 0
+        var bankOptions = 0
 
-        for (target in validObjects.take(12)) {
+        // Prefer nearby targets and pockets, then cap the displayed choices.
+        // Drawing every target-to-pocket permutation creates hundreds of overlapping
+        // lines and makes the overlay unusable on a phone screen.
+        for (target in validObjects.sortedBy { distance(cue, it) }.take(12)) {
             val color = palette[colorIndex++ % palette.size]
-            for (pocket in pockets) {
+            var directAddedForTarget = false
+            for (pocket in pockets.sortedBy { distance(target, it) }) {
+                if (directOptions >= 4 || directAddedForTarget) break
                 val objectDirection = unit(pocket.x - target.x, pocket.y - target.y) ?: continue
                 val ghost = ShotPoint(target.x - objectDirection.x * ballRadius * 2.0,
                     target.y - objectDirection.y * ballRadius * 2.0)
@@ -54,6 +61,8 @@ object ShotPlanner {
                 output.add(line(cue, ghost, color, 3.2f))
                 // Object-ball path to the selected pocket.
                 output.add(line(target, pocket, color, 3.0f))
+                directAddedForTarget = true
+                directOptions++
 
                 // First-order tangent path of the cue ball after an ideal full-ball collision.
                 val approach = unit(ghost.x - cue.x, ghost.y - cue.y)
@@ -70,8 +79,10 @@ object ShotPlanner {
                 }
             }
 
-            // One-cushion bank candidates, found by reflecting each pocket across a rail.
-            for (pocket in pockets) {
+            // Keep at most two one-cushion alternatives across the full overlay.
+            // These are lower-priority than clear direct shots.
+            for (pocket in pockets.sortedBy { distance(target, it) }) {
+                if (bankOptions >= 2) break
                 val reflectedTargets = listOf(
                     ShotPoint(pocket.x, 2.0 * top - pocket.y),
                     ShotPoint(pocket.x, 2.0 * bottom - pocket.y),
@@ -79,6 +90,7 @@ object ShotPlanner {
                     ShotPoint(2.0 * right - pocket.x, pocket.y)
                 )
                 for (reflected in reflectedTargets) {
+                    if (bankOptions >= 2) break
                     val bounce = segmentRailIntersection(target, reflected, left, top, right, bottom) ?: continue
                     if (distance(bounce, target) < ballRadius * 2.0 || distance(bounce, pocket) < ballRadius * 2.0) continue
                     if (isBlocked(target, bounce, blockers, ballRadius * 1.8, target)) continue
@@ -91,6 +103,7 @@ object ShotPlanner {
                     output.add(line(cue, ghost, color, 2.4f))
                     output.add(line(target, bounce, color, 2.5f))
                     output.add(line(bounce, pocket, color, 2.5f))
+                    bankOptions++
                 }
             }
         }
