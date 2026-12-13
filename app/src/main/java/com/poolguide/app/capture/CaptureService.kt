@@ -9,6 +9,8 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
 import android.graphics.RectF
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.media.Image
@@ -23,6 +25,8 @@ import android.os.SystemClock
 import android.util.DisplayMetrics
 import android.util.Log
 import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
 import android.view.WindowManager
 import android.view.WindowManager.LayoutParams
 import android.widget.Toast
@@ -343,6 +347,7 @@ class CaptureService : Service() {
         if (stopping) return
         stopping = true
         try {
+            removeCalibrationHandles()
             overlayView?.let { view ->
                 try { windowManager?.removeView(view) } catch (_: Exception) { }
             }
