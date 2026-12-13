@@ -3,7 +3,7 @@
 Experimental Android 8 Ball Pool visual aim-assistant prototype.
 
 ## Implemented in the current test branch
-- User-approved Android screen capture using MediaProjection.
+- User-approved Android screen capture using MediaProjection; setup activity is locked to landscape so capture and overlay coordinates start in the game's orientation.
 - Non-touchable transparent overlay mapped from captured frame dimensions.
 - Green-felt table-region proposal with rectangular/aspect/fill checks.
 - Two-pass Hough-circle ball candidates plus an independent non-felt contour fallback inside an inset table region.
