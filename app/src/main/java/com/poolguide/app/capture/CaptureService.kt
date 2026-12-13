@@ -211,7 +211,7 @@ class CaptureService : Service() {
             captureHeight = newHeight
             captureDensityDpi = metrics.densityDpi
             latestScan = null
-            overlayView?.post { positionCalibrationHandles() }
+            android.os.Handler(android.os.Looper.getMainLooper()).post { recreateOverlay() }
             previous?.setOnImageAvailableListener(null, null)
             previous?.close()
             Log.i(TAG, "Resized screen capture for orientation: ${newWidth}x${newHeight}")
@@ -281,10 +281,32 @@ class CaptureService : Service() {
         val type=if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.O) LayoutParams.TYPE_APPLICATION_OVERLAY else {
             @Suppress("DEPRECATION") LayoutParams.TYPE_PHONE
         }
-        // This full-screen layer never receives touch events.
-        val p=LayoutParams(-1,-1,type,LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_NOT_TOUCHABLE or LayoutParams.FLAG_LAYOUT_IN_SCREEN,PixelFormat.TRANSLUCENT).apply{gravity=Gravity.TOP or Gravity.START}
-        overlayParams=p;overlayView=CaptureOverlayView(this,calibrationBounds,captureWidth,captureHeight,captureDensityDpi,resources.configuration.orientation);windowManager?.addView(overlayView,p)
+        // Request the complete physical capture dimensions, including system-bar areas.
+        // NO_LIMITS prevents Android from silently shrinking the overlay to the app-content
+        // area; the view also reports its real on-screen origin for coordinate verification.
+        val flags = LayoutParams.FLAG_NOT_FOCUSABLE or
+            LayoutParams.FLAG_NOT_TOUCHABLE or
+            LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            LayoutParams.FLAG_LAYOUT_NO_LIMITS
+        val p=LayoutParams(captureWidth,captureHeight,type,flags,PixelFormat.TRANSLUCENT).apply {
+            gravity=Gravity.TOP or Gravity.START
+            x=0
+            y=0
+        }
+        overlayParams=p
+        overlayView=CaptureOverlayView(this,calibrationBounds,captureWidth,captureHeight,captureDensityDpi,resources.configuration.orientation)
+        windowManager?.addView(overlayView,p)
         // Phase 1 only: measure the complete screen before any manual table frame is enabled.
+    }
+
+    private fun recreateOverlay() {
+        val old=overlayView
+        if(old!=null) {
+            try { windowManager?.removeView(old) } catch (_:Exception) { }
+        }
+        overlayView=null
+        showOverlay()
+        positionCalibrationHandles()
     }
 
     private fun addCalibrationHandles(){
