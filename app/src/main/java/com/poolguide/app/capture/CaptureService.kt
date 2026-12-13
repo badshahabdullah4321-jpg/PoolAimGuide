@@ -39,6 +39,7 @@ class CaptureService:Service(){
     private var lastFrameAt=0L
     private var lastStableTable:android.graphics.RectF?=null
     private var stableFrameCount=0
+    private var gameSessionStarted=false
 
     override fun onCreate(){super.onCreate();thread.start();handler=Handler(thread.looper);createNotificationChannel()}
     override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int{
@@ -109,6 +110,10 @@ class CaptureService:Service(){
     private fun updateStability(result:GuideResult,w:Int,h:Int):Boolean{
         val current=result.table
         if(!result.guidesReady||current==null||result.lines.isEmpty()){resetStability();return false}
+        // Before the first guide, wait for a visible rack rather than treating a
+        // pre-game/loading table as an active match. Once started, allow late-game
+        // frames with fewer remaining balls.
+        if(!gameSessionStarted && result.detectedBalls<6){resetStability();return false}
         val previous=lastStableTable
         if(previous==null||!similarTable(previous,current,w,h)){
             lastStableTable=android.graphics.RectF(current);stableFrameCount=1;return false
@@ -117,7 +122,9 @@ class CaptureService:Service(){
         lastStableTable=android.graphics.RectF(
             previous.left*0.75f+current.left*0.25f,previous.top*0.75f+current.top*0.25f,
             previous.right*0.75f+current.right*0.25f,previous.bottom*0.75f+current.bottom*0.25f)
-        return stableFrameCount>=REQUIRED_STABLE_FRAMES
+        val stable=stableFrameCount>=REQUIRED_STABLE_FRAMES
+        if(stable) gameSessionStarted=true
+        return stable
     }
     private fun similarTable(a:android.graphics.RectF,b:android.graphics.RectF,w:Int,h:Int):Boolean{
         val tx=w*0.018f;val ty=h*0.018f
