@@ -1,48 +1,33 @@
 package com.poolguide.app.capture
-
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
 import android.view.View
-
-/** Non-touchable overlay showing the candidate table boundary from live capture. */
+import java.util.Locale
 class CaptureOverlayView(context: Context) : View(context) {
-    private val density = resources.displayMetrics.density
-    private val backgroundPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xCC101820.toInt() }
-    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt(); textSize = 13f * density }
-    private val tablePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFF42E879.toInt(); style = Paint.Style.STROKE; strokeWidth = 3f * density
-    }
-    private val pocketPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFD166.toInt() }
-    private val badge = RectF(12f * density, 36f * density, 292f * density, 84f * density)
-    @Volatile private var frames = 0L
-    @Volatile private var detection: TableDetection? = null
-
-    fun updateFrame(value: Long, result: TableDetection?) {
-        frames = value
-        detection = result
-        postInvalidateOnAnimation()
-    }
-
-    override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)
-        val found = detection
-        if (found != null) {
-            val rect = RectF(found.left * width, found.top * height, found.right * width, found.bottom * height)
-            canvas.drawRoundRect(rect, 8f * density, 8f * density, tablePaint)
-            val radius = 5f * density
-            val midX = rect.centerX()
-            val points = arrayOf(
-                rect.left to rect.top, midX to rect.top, rect.right to rect.top,
-                rect.left to rect.bottom, midX to rect.bottom, rect.right to rect.bottom
-            )
-            points.forEach { (x, y) -> canvas.drawCircle(x, y, radius, pocketPaint) }
+    private val density=resources.displayMetrics.density
+    private val bg=Paint(Paint.ANTI_ALIAS_FLAG).apply{color=0xE6101820.toInt()}
+    private val txt=Paint(Paint.ANTI_ALIAS_FLAG).apply{color=0xFFFFFFFF.toInt();textSize=12f*density}
+    private val table=Paint(Paint.ANTI_ALIAS_FLAG).apply{color=0xFF42E879.toInt();style=Paint.Style.STROKE;strokeWidth=3f*density}
+    private val marker=Paint(Paint.ANTI_ALIAS_FLAG).apply{color=0xFFFFD166.toInt()}
+    private val badge=RectF(10f*density,30f*density,350f*density,120f*density)
+    @Volatile private var frames=0L
+    @Volatile private var scan:TableScanDiagnostics?=null
+    fun updateFrame(value:Long,result:TableScanDiagnostics?){frames=value;scan=result;postInvalidateOnAnimation()}
+    override fun onDraw(canvas:Canvas){
+        super.onDraw(canvas); val s=scan; val d=s?.detection
+        if(d!=null){
+            val r=RectF(d.left*width,d.top*height,d.right*width,d.bottom*height)
+            canvas.drawRoundRect(r,8f*density,8f*density,table); val mx=r.centerX()
+            arrayOf(r.left to r.top,mx to r.top,r.right to r.top,r.left to r.bottom,mx to r.bottom,r.right to r.bottom).forEach{(x,y)->canvas.drawCircle(x,y,5f*density,marker)}
         }
-        canvas.drawRoundRect(badge, 10f * density, 10f * density, backgroundPaint)
-        canvas.drawText("PoolAimGuide  •  TABLE SCAN", 22f * density, 55f * density, textPaint)
-        val message = if (found == null) "Frames: $frames  •  Table not found"
-            else "Frames: $frames  •  Candidate ${(found.confidence * 100).toInt()}%"
-        canvas.drawText(message, 22f * density, 73f * density, textPaint)
+        canvas.drawRoundRect(badge,9f*density,9f*density,bg)
+        canvas.drawText("PoolAimGuide • LIVE SCAN",18f*density,49f*density,txt)
+        canvas.drawText("Frames "+frames+"  "+(s?.sampleWidth?:0)+"x"+(s?.sampleHeight?:0),18f*density,68f*density,txt)
+        val status=if(s==null)"Waiting for first frame" else if(d!=null)"TABLE CANDIDATE "+(d.confidence*100).toInt()+"%" else "NOT FOUND: "+s.reason
+        canvas.drawText(status,18f*density,87f*density,txt)
+        val rgb=if(s==null)"Colour scan pending" else String.format(Locale.US,"Green %.1f%%  Avg RGB %d/%d/%d",s.greenPercent,s.meanRed,s.meanGreen,s.meanBlue)
+        canvas.drawText(rgb,18f*density,106f*density,txt)
     }
 }
