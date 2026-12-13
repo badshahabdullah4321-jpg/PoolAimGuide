@@ -325,13 +325,15 @@ class CaptureService : Service() {
     private fun removeCalibrationHandles(){val wm=windowManager;handleViews.toList().forEach{try{wm?.removeView(it)}catch(_:Exception){}};handleViews.clear()}
     private fun positionCalibrationHandles(){
         val wm=windowManager?:return;val v=overlayView?:return
-        // Use physical capture dimensions; Activity resources may still describe portrait
-        // while the game/display has rotated to landscape.
-        val w=captureWidth.takeIf{it>0}?:v.width.takeIf{it>0}?:resources.displayMetrics.widthPixels
-        val h=captureHeight.takeIf{it>0}?:v.height.takeIf{it>0}?:resources.displayMetrics.heightPixels
-        val xs=intArrayOf((calibrationBounds.left*w).toInt(),(calibrationBounds.right*w).toInt(),(calibrationBounds.left*w).toInt(),(calibrationBounds.right*w).toInt())
-        val ys=intArrayOf((calibrationBounds.top*h).toInt(),(calibrationBounds.top*h).toInt(),(calibrationBounds.bottom*h).toInt(),(calibrationBounds.bottom*h).toInt())
-        val size=(68f*resources.displayMetrics.density).toInt()
+        // Anchor touch windows to the *actual laid-out overlay view*, not the
+        // ImageReader buffer size. Android may inset/scale overlay windows differently.
+        val location = IntArray(2)
+        v.getLocationOnScreen(location)
+        val w=v.width.takeIf{it>0}?:captureWidth.takeIf{it>0}?:resources.displayMetrics.widthPixels
+        val h=v.height.takeIf{it>0}?:captureHeight.takeIf{it>0}?:resources.displayMetrics.heightPixels
+        val xs=intArrayOf(location[0]+(calibrationBounds.left*w).toInt(),location[0]+(calibrationBounds.right*w).toInt(),location[0]+(calibrationBounds.left*w).toInt(),location[0]+(calibrationBounds.right*w).toInt())
+        val ys=intArrayOf(location[1]+(calibrationBounds.top*h).toInt(),location[1]+(calibrationBounds.top*h).toInt(),location[1]+(calibrationBounds.bottom*h).toInt(),location[1]+(calibrationBounds.bottom*h).toInt())
+        val size=(76f*resources.displayMetrics.density).toInt()
         handleViews.forEachIndexed{i,handle->val lp=handle.layoutParams as? LayoutParams?:return@forEachIndexed
             lp.x=(xs[i]-size/2).coerceIn(0,(w-size).coerceAtLeast(0));lp.y=(ys[i]-size/2).coerceIn(0,(h-size).coerceAtLeast(0))
             try{wm.updateViewLayout(handle,lp)}catch(e:Exception){Log.w(TAG,"Handle update failed",e)}
@@ -339,8 +341,8 @@ class CaptureService : Service() {
     }
     private fun updateCorner(i:Int,dxPx:Float,dyPx:Float){
         val v=overlayView?:return
-        val w=(captureWidth.takeIf{it>0}?:v.width.takeIf{it>0}?:resources.displayMetrics.widthPixels).toFloat()
-        val h=(captureHeight.takeIf{it>0}?:v.height.takeIf{it>0}?:resources.displayMetrics.heightPixels).toFloat()
+        val w=(v.width.takeIf{it>0}?:captureWidth.takeIf{it>0}?:resources.displayMetrics.widthPixels).toFloat()
+        val h=(v.height.takeIf{it>0}?:captureHeight.takeIf{it>0}?:resources.displayMetrics.heightPixels).toFloat()
         val dx=dxPx/w;val dy=dyPx/h
         when(i){
             0->{calibrationBounds.left=(calibrationBounds.left+dx).coerceIn(0f,calibrationBounds.right-.08f);calibrationBounds.top=(calibrationBounds.top+dy).coerceIn(0f,calibrationBounds.bottom-.08f)}
