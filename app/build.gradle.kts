@@ -10,8 +10,8 @@ android {
         applicationId = "com.poolguide.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.4.0-step2"
+        versionCode = 5
+        versionName = "0.5.0-step3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     compileOptions {
