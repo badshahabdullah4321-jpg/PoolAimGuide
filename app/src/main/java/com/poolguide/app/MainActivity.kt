@@ -35,7 +35,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
         }
         status = TextView(this).apply {
-            text = "MANUAL CALIBRATION READY\n\nStart capture, then drag the green frame corners onto the table edges and save."
+            text = "ONE-TIME TABLE SETUP\n\nStart capture, then drag the green frame corners onto the table edges and save."
             textSize = 16f
             gravity = Gravity.CENTER
             setPadding(0, dp(24), 0, dp(24))
@@ -51,6 +51,20 @@ class MainActivity : Activity() {
                 status.text = "MANUAL CALIBRATION ENABLED\n\nDrag the four yellow corners, then tap SAVE FRAME."
             }
         }
+        val saveButton = Button(this).apply {
+            text = "Save calibration"
+            setOnClickListener {
+                startService(Intent(this@MainActivity, CaptureService::class.java).setAction(CaptureService.ACTION_SAVE_CALIBRATION))
+                status.text = "CALIBRATION SAVED\\n\\nCoordinates are stored on this device for reuse."
+            }
+        }
+        val resetButton = Button(this).apply {
+            text = "Reset calibration frame"
+            setOnClickListener {
+                startService(Intent(this@MainActivity, CaptureService::class.java).setAction(CaptureService.ACTION_RESET_CALIBRATION))
+                status.text = "DEFAULT FRAME RESTORED\\n\\nAdjust the four handles, then save."
+            }
+        }
         val stopButton = Button(this).apply {
             text = "Stop capture"
             setOnClickListener {
@@ -59,7 +73,7 @@ class MainActivity : Activity() {
             }
         }
         val note = TextView(this).apply {
-            text = "First use: frame opens in calibration mode. Drag yellow corners to table edges; drag inside to move it. Save locks the frame so game touches pass through. Use Recalibrate to adjust later."
+            text = "Only the four small yellow handles intercept touches; game controls elsewhere remain usable. Save once. The stored rectangle is the reference area for automatic geometry-based table localization."
             textSize = 13f
             gravity = Gravity.CENTER
             setPadding(0, dp(18), 0, 0)
