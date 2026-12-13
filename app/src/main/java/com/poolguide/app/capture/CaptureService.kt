@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
+import android.graphics.RectF
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.media.Image
@@ -43,10 +44,13 @@ class CaptureService : Service() {
     private var captureWidth = 0
     private var captureHeight = 0
     private var captureDensityDpi = 0
+    private var overlayParams: LayoutParams? = null
+    private var isCalibrating = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_CALIBRATE) { beginManualCalibration(); return START_NOT_STICKY }
         if (intent?.action == ACTION_STOP) {
             stopCapture()
             return START_NOT_STICKY
@@ -237,6 +241,10 @@ class CaptureService : Service() {
     }
 
     private fun showOverlay() {
+        val prefs=getSharedPreferences(PREFS,Context.MODE_PRIVATE)
+        val saved=prefs.getBoolean(KEY_SAVED,false)
+        val initial=if(saved) RectF(prefs.getFloat("left",.10f),prefs.getFloat("top",.20f),prefs.getFloat("right",.90f),prefs.getFloat("bottom",.80f)) else null
+        isCalibrating=!saved
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -256,8 +264,35 @@ class CaptureService : Service() {
         ).apply {
             gravity = Gravity.TOP or Gravity.START
         }
-        overlayView = CaptureOverlayView(this)
-        windowManager?.addView(overlayView, params)
+        overlayParams=params
+        overlayView=CaptureOverlayView(this,initial,isCalibrating) { rect -> saveCalibration(rect) }
+        windowManager?.addView(overlayView,params)
+    }
+
+    private fun beginManualCalibration() {
+        val view=overlayView ?: return
+        if(!isCalibrating) {
+            isCalibrating=true
+            view.enterCalibration()
+            overlayParams?.let { p ->
+                p.flags=p.flags and LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+                try { windowManager?.updateViewLayout(view,p) } catch(e:Exception) { Log.e(TAG,"Enable calibration touch failed",e) }
+            }
+        }
+    }
+
+    private fun saveCalibration(rect: RectF) {
+        getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit()
+            .putFloat("left",rect.left).putFloat("top",rect.top).putFloat("right",rect.right).putFloat("bottom",rect.bottom)
+            .putBoolean(KEY_SAVED,true).apply()
+        isCalibrating=false
+        overlayParams?.let { p ->
+            p.flags=p.flags or LayoutParams.FLAG_NOT_TOUCHABLE
+            try { overlayView?.let { windowManager?.updateViewLayout(it,p) } } catch(e:Exception) { Log.e(TAG,"Lock calibration failed",e) }
+        }
+        overlayView?.invalidate()
+        Toast.makeText(this,"Table frame saved on this device",Toast.LENGTH_SHORT).show()
+        Log.i(TAG,"Manual calibration saved: $rect")
     }
 
     private fun stopCapture() {
@@ -303,6 +338,9 @@ class CaptureService : Service() {
     companion object {
         const val ACTION_START = "com.poolguide.app.action.START_CAPTURE"
         const val ACTION_STOP = "com.poolguide.app.action.STOP_CAPTURE"
+        const val ACTION_CALIBRATE = "com.poolguide.app.action.CALIBRATE"
+        private const val PREFS = "poolaim_manual_calibration"
+        private const val KEY_SAVED = "saved"
         const val EXTRA_RESULT_CODE = "projection_result_code"
         const val EXTRA_RESULT_DATA = "projection_result_data"
         private const val CHANNEL_ID = "poolguide_capture"
