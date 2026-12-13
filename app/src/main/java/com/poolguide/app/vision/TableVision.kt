@@ -33,7 +33,10 @@ object TableVision {
         val tableGray = Mat()
         val circles = Mat()
         val looseCircles = Mat()
+        val ballMask = Mat()
+        val ballHierarchy = Mat()
         val contours = ArrayList<MatOfPoint>()
+        val ballContours = ArrayList<MatOfPoint>()
         try {
             Utils.bitmapToMat(bitmap, rgba)
             Imgproc.cvtColor(rgba, rgb, Imgproc.COLOR_RGBA2RGB)
@@ -119,6 +122,37 @@ object TableVision {
                 }
             }
 
+            // Independent fallback: pool balls are non-felt, approximately circular
+            // islands inside the table. This rescues frames where HoughCircles misses
+            // glossy or low-contrast ball edges. The inset excludes most rail pixels.
+            val inset = max(2, (expectedRadius * 2.0).toInt())
+            val innerX = (rect.x + inset).coerceAtMost(rect.x + rect.width - 1)
+            val innerY = (rect.y + inset).coerceAtMost(rect.y + rect.height - 1)
+            val innerW = (rect.width - inset * 2).coerceAtLeast(1)
+            val innerH = (rect.height - inset * 2).coerceAtLeast(1)
+            val feltRoi = green.submat(org.opencv.core.Rect(innerX, innerY, innerW, innerH))
+            Core.bitwise_not(feltRoi, ballMask)
+            feltRoi.release()
+            val ballKernel = Imgproc.getStructuringElement(Imgproc.MORPH_ELLIPSE, Size(3.0, 3.0))
+            Imgproc.morphologyEx(ballMask, ballMask, Imgproc.MORPH_OPEN, ballKernel)
+            ballKernel.release()
+            Imgproc.findContours(ballMask, ballContours, ballHierarchy, Imgproc.RETR_EXTERNAL, Imgproc.CHAIN_APPROX_SIMPLE)
+            for (candidateContour in ballContours) {
+                val area = Imgproc.contourArea(candidateContour)
+                val box = Imgproc.boundingRect(candidateContour)
+                val radius = (box.width + box.height) / 4.0
+                if (radius !in (expectedRadius * 0.55)..(expectedRadius * 1.65)) continue
+                val ratio = box.width.toDouble() / box.height.coerceAtLeast(1)
+                if (ratio !in 0.65..1.35) continue
+                val perimeter = Imgproc.arcLength(org.opencv.core.MatOfPoint2f(*candidateContour.toArray()), true)
+                val circularity = if (perimeter <= 0.0) 0.0 else 4.0 * Math.PI * area / (perimeter * perimeter)
+                if (circularity < 0.55) continue
+                val x = innerX + box.x + box.width / 2.0
+                val y = innerY + box.y + box.height / 2.0
+                if (candidates.any { hypot(it.point.x - x, it.point.y - y) < expectedRadius * 1.25 }) continue
+                candidates.add(BallCandidate(ShotPoint(x, y), radius, whitePatchScore(hsv, x, y, radius)))
+            }
+
             if (candidates.size < 2) {
                 return GuideResult(table = bounds, detectedBalls = candidates.size, message = "Table located; waiting for balls")
             }
@@ -189,7 +223,10 @@ object TableVision {
             tableGray.release()
             circles.release()
             looseCircles.release()
+            ballMask.release()
+            ballHierarchy.release()
             contours.forEach { it.release() }
+            ballContours.forEach { it.release() }
         }
     }
 
