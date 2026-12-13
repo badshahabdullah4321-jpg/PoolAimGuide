@@ -80,7 +80,6 @@ object TableVision {
             // screen was searched, allowing buttons and HUD circles to become balls.
             Imgproc.cvtColor(rgba, gray, Imgproc.COLOR_RGBA2GRAY)
             val roi = gray.submat(rect)
-            Imgproc.GaussianBlur(roi, tableGray, Size(5.0, 5.0), 1.2)
 
             // Pool-ball radius is approximately 2.4–2.7% of the short table edge.
             // The old 1.7% estimate made the search window too small on common
@@ -90,17 +89,21 @@ object TableVision {
             val maxBallRadius = max(12, (expectedRadius * 1.65).toInt())
             val minDistance = max(8.0, expectedRadius * 1.35)
 
-            // Two sensitivity passes: the first is cleaner; the second recovers
-            // glossy/low-contrast balls that the previous single strict pass missed.
-            Imgproc.HoughCircles(
-                tableGray, circles, Imgproc.HOUGH_GRADIENT, 1.2,
-                minDistance, 100.0, 18.0, minBallRadius, maxBallRadius
-            )
-            Imgproc.HoughCircles(
-                tableGray, looseCircles, Imgproc.HOUGH_GRADIENT, 1.35,
-                minDistance, 90.0, 14.0, minBallRadius, maxBallRadius
-            )
-            roi.release()
+            try {
+                Imgproc.GaussianBlur(roi, tableGray, Size(5.0, 5.0), 1.2)
+                // Two sensitivity passes: the first is cleaner; the second recovers
+                // glossy/low-contrast balls that the previous single strict pass missed.
+                Imgproc.HoughCircles(
+                    tableGray, circles, Imgproc.HOUGH_GRADIENT, 1.2,
+                    minDistance, 100.0, 18.0, minBallRadius, maxBallRadius
+                )
+                Imgproc.HoughCircles(
+                    tableGray, looseCircles, Imgproc.HOUGH_GRADIENT, 1.35,
+                    minDistance, 90.0, 14.0, minBallRadius, maxBallRadius
+                )
+            } finally {
+                roi.release()
+            }
 
             val candidates = ArrayList<BallCandidate>()
             for (circleSet in listOf(circles, looseCircles)) {
@@ -132,11 +135,17 @@ object TableVision {
             val innerW = (rect.width - inset * 2).coerceAtLeast(1)
             val innerH = (rect.height - inset * 2).coerceAtLeast(1)
             val feltRoi = green.submat(org.opencv.core.Rect(innerX, innerY, innerW, innerH))
-            Core.bitwise_not(feltRoi, ballMask)
-            feltRoi.release()
+            try {
+                Core.bitwise_not(feltRoi, ballMask)
+            } finally {
+                feltRoi.release()
+            }
             val ballKernel = Imgproc.getStructuringElement(Imgproc.MORPH_ELLIPSE, Size(3.0, 3.0))
-            Imgproc.morphologyEx(ballMask, ballMask, Imgproc.MORPH_OPEN, ballKernel)
-            ballKernel.release()
+            try {
+                Imgproc.morphologyEx(ballMask, ballMask, Imgproc.MORPH_OPEN, ballKernel)
+            } finally {
+                ballKernel.release()
+            }
             Imgproc.findContours(ballMask, ballContours, ballHierarchy, Imgproc.RETR_EXTERNAL, Imgproc.CHAIN_APPROX_SIMPLE)
             for (candidateContour in ballContours) {
                 val area = Imgproc.contourArea(candidateContour)
