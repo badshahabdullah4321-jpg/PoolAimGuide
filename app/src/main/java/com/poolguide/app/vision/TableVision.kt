@@ -195,7 +195,12 @@ object TableVision {
             // A pre-break rack is tightly clustered; the cue ball alone must not make
             // a pre-game frame look like an active match. Once confirmed, sparse
             // late-game layouts remain eligible.
-            if (!matchAlreadyStarted && !looksLikePostBreakLayout(objects, rect, radius)) {
+            val postBreakLayout = looksLikePostBreakLayout(objects, rect, radius)
+            // A newly racked table can appear without leaving the table screen
+            // between matches. Treat a compact 5+ ball cluster as a fresh pre-break
+            // state even if the previous match had already started. Sparse late-game
+            // layouts remain eligible once a session is active.
+            if (!postBreakLayout && (!matchAlreadyStarted || objects.size >= 5)) {
                 return GuideResult(
                     table = bounds,
                     detectedBalls = candidates.size,
