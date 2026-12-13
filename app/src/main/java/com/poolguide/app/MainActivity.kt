@@ -35,7 +35,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
         }
         status = TextView(this).apply {
-            text = "STEP 2 READY\n\nScreen capture and transparent overlay foundation.\nNo ball detection or aiming guidance is active yet."
+            text = "STEP 3 READY\n\nLive green-felt table boundary detection test.\nNo ball recognition or aiming guidance is active yet."
             textSize = 16f
             gravity = Gravity.CENTER
             setPadding(0, dp(24), 0, dp(24))
@@ -52,7 +52,7 @@ class MainActivity : Activity() {
             }
         }
         val note = TextView(this).apply {
-            text = "Android will ask you to approve screen sharing for each session. The overlay is transparent and does not intercept game touches."
+            text = "Open 8 Ball Pool in landscape after capture starts. A green outline marks the detected table candidate; yellow dots show estimated corner and side-pocket anchors. The overlay does not intercept game touches."
             textSize = 13f
             gravity = Gravity.CENTER
             setPadding(0, dp(18), 0, 0)
