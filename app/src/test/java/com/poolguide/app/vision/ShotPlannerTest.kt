@@ -51,6 +51,15 @@ class ShotPlannerTest {
         assertTrue(lines.isEmpty())
     }
 
+    @Test fun cueOutsideTableProducesNoGuides() {
+        val cue = ShotPoint(-5.0, 50.0)
+        val lines = ShotPlanner.plan(
+            cue, listOf(ShotPoint(55.0, 50.0)), listOf(cue, ShotPoint(55.0, 50.0)),
+            0.0, 0.0, 100.0, 60.0, 3.0, intArrayOf(1)
+        )
+        assertTrue(lines.isEmpty())
+    }
+
     @Test fun blockedCuePathDoesNotProduceDirectGuide() {
         val cue = ShotPoint(20.0, 50.0)
         val target = ShotPoint(65.0, 50.0)
