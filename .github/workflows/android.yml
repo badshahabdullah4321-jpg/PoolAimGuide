@@ -3,6 +3,9 @@ on:
   push:
     branches: [ main, fix/ball-detection-rework ]
   workflow_dispatch:
+concurrency:
+  group: poolaimguide-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: write
 jobs:
