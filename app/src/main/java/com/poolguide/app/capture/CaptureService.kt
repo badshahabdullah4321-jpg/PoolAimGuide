@@ -319,7 +319,8 @@ class CaptureService : Service() {
             wm.addView(v,p)
             Log.i(TAG,"Added calibration handle corner=$i size=$size")
         }
-        positionCalibrationHandles()
+        // Wait until the full-screen overlay has completed layout before deriving screen coordinates.
+        overlayView?.post { positionCalibrationHandles() }
         Log.i(TAG,"Manual calibration handles active count=" + handleViews.size + " capture=" + captureWidth + "x" + captureHeight)
     }
     private fun removeCalibrationHandles(){val wm=windowManager;handleViews.toList().forEach{try{wm?.removeView(it)}catch(_:Exception){}};handleViews.clear()}
@@ -335,7 +336,11 @@ class CaptureService : Service() {
         val ys=intArrayOf(location[1]+(calibrationBounds.top*h).toInt(),location[1]+(calibrationBounds.top*h).toInt(),location[1]+(calibrationBounds.bottom*h).toInt(),location[1]+(calibrationBounds.bottom*h).toInt(),location[1]+((calibrationBounds.top+calibrationBounds.bottom)*.5f*h).toInt())
         val size=(76f*resources.displayMetrics.density).toInt()
         handleViews.forEachIndexed{i,handle->val lp=handle.layoutParams as? LayoutParams?:return@forEachIndexed
-            lp.x=xs[i]-location[0]-size/2;lp.y=ys[i]-location[1]-size/2
+            // TYPE_APPLICATION_OVERLAY + TOP|START + LAYOUT_IN_SCREEN expects display
+            // coordinates here. Do not subtract the overlay view's screen origin:
+            // doing so offsets the touch windows away from the visible yellow targets.
+            lp.x=xs[i]-size/2
+            lp.y=ys[i]-size/2
             try{wm.updateViewLayout(handle,lp)}catch(e:Exception){Log.w(TAG,"Handle update failed",e)}
         }
     }
@@ -388,9 +393,22 @@ class CaptureService : Service() {
             c.drawText("DRAG",x,y+t.textSize*.35f,t)
         }
         override fun onTouchEvent(e:MotionEvent):Boolean{when(e.actionMasked){
-            MotionEvent.ACTION_DOWN->{x0=e.rawX;y0=e.rawY;Log.d(TAG,"Handle $corner DOWN raw=${e.rawX},${e.rawY}");return true}
-            MotionEvent.ACTION_MOVE->{val dx=e.rawX-x0;val dy=e.rawY-y0;x0=e.rawX;y0=e.rawY;updateCorner(corner,dx,dy);return true}
-            MotionEvent.ACTION_UP->{performClick();Log.d(TAG,"Handle $corner UP");return true}
+            MotionEvent.ACTION_DOWN->{
+                x0=e.rawX;y0=e.rawY
+                overlayView?.setTouchStatus("TOUCH RECEIVED: handle $corner DOWN")
+                Log.d(TAG,"Handle $corner DOWN raw=${e.rawX},${e.rawY}")
+                return true
+            }
+            MotionEvent.ACTION_MOVE->{
+                val dx=e.rawX-x0;val dy=e.rawY-y0;x0=e.rawX;y0=e.rawY
+                overlayView?.setTouchStatus("DRAGGING: handle $corner")
+                updateCorner(corner,dx,dy)
+                return true
+            }
+            MotionEvent.ACTION_UP->{
+                overlayView?.setTouchStatus("DRAG COMPLETE: handle $corner")
+                performClick();Log.d(TAG,"Handle $corner UP");return true
+            }
             MotionEvent.ACTION_CANCEL->return true
         };return true}
     }
