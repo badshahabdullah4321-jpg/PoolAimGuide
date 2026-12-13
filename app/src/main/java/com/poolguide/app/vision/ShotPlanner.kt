@@ -27,7 +27,7 @@ object ShotPlanner {
     ): List<GuideLine> {
         if (!left.isFinite() || !top.isFinite() || !right.isFinite() || !bottom.isFinite() ||
             right <= left || bottom <= top || !ballRadius.isFinite() || ballRadius <= 0.0 || palette.isEmpty()) return emptyList()
-        if (!cue.x.isFinite() || !cue.y.isFinite()) return emptyList()
+        if (!cue.x.isFinite() || !cue.y.isFinite() || !inside(cue, left, top, right, bottom, ballRadius)) return emptyList()
         if (objectBalls.any { !it.x.isFinite() || !it.y.isFinite() } ||
             allBalls.any { !it.x.isFinite() || !it.y.isFinite() }) return emptyList()
         val validObjects = objectBalls.filter { inside(it, left, top, right, bottom, ballRadius) }
@@ -37,7 +37,7 @@ object ShotPlanner {
             ShotPoint(left, bottom), ShotPoint((left + right) / 2.0, bottom), ShotPoint(right, bottom)
         )
         val output = ArrayList<GuideLine>()
-        val blockers = allBalls.filter { distance(it, cue) > ballRadius * 1.4 }
+        val blockers = allBalls.filter { inside(it, left, top, right, bottom, ballRadius) && distance(it, cue) > ballRadius * 1.4 }
         var colorIndex = 0
         var directOptions = 0
         var bankOptions = 0
