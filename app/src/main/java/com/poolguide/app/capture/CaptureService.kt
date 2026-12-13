@@ -237,7 +237,34 @@ class CaptureService : Service() {
                 pixels[y * sampleWidth + x] = (0xff shl 24) or (red shl 16) or (green shl 8) or blue
             }
         }
-        return TableGeometryDetector.diagnose(sampleWidth, sampleHeight, pixels)
+        // Once the user calibrates the table, restrict geometry scanning to that saved
+        // normalized screen region. The saved coordinates are a search ROI, not a colour mask.
+        val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val calibrated = prefs.getBoolean(KEY_SAVED, false)
+        val left = if (calibrated) (prefs.getFloat("left", 0f) * sampleWidth).toInt().coerceIn(0, sampleWidth - 1) else 0
+        val top = if (calibrated) (prefs.getFloat("top", 0f) * sampleHeight).toInt().coerceIn(0, sampleHeight - 1) else 0
+        val right = if (calibrated) (prefs.getFloat("right", 1f) * sampleWidth).toInt().coerceIn(left + 1, sampleWidth) else sampleWidth
+        val bottom = if (calibrated) (prefs.getFloat("bottom", 1f) * sampleHeight).toInt().coerceIn(top + 1, sampleHeight) else sampleHeight
+        val roiWidth = right - left
+        val roiHeight = bottom - top
+        val roiPixels = IntArray(roiWidth * roiHeight)
+        for (y in 0 until roiHeight) {
+            System.arraycopy(pixels, (top + y) * sampleWidth + left, roiPixels, y * roiWidth, roiWidth)
+        }
+        val scan = TableGeometryDetector.diagnose(roiWidth, roiHeight, roiPixels)
+        val mapped = scan.detection?.let { d ->
+            TableDetection(
+                (left + d.left * roiWidth) / sampleWidth,
+                (top + d.top * roiHeight) / sampleHeight,
+                (left + d.right * roiWidth) / sampleWidth,
+                (top + d.bottom * roiHeight) / sampleHeight,
+                d.confidence
+            )
+        }
+        return scan.copy(
+            detection = mapped,
+            reason = if (calibrated) "CALIBRATED ROI • ${scan.reason}" else scan.reason
+        )
     }
 
     private fun showOverlay() {
