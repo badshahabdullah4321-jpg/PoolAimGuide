@@ -39,6 +39,8 @@ class CaptureService:Service(){
     private var lastFrameAt=0L
     private var lastStableTable:android.graphics.RectF?=null
     private var stableFrameCount=0
+    private var framesWithoutTable=0
+    private var framesWithoutUsableBalls=0
     private var gameSessionStarted=false
     private var previousGuides:GuideResult?=null
 
@@ -111,7 +113,28 @@ class CaptureService:Service(){
 
     private fun updateStability(result:GuideResult,w:Int,h:Int):Boolean{
         val current=result.table
-        if(!result.guidesReady||current==null||result.lines.isEmpty()){resetStability();return false}
+        if(current==null){
+            framesWithoutTable++
+            framesWithoutUsableBalls=0
+            // A sustained return to menus/loading screens ends the prior match
+            // session, so the next rack must pass the post-break gate again.
+            if(framesWithoutTable>=20) {
+                gameSessionStarted=false
+                resetStability()
+            }
+            return false
+        }
+        framesWithoutTable=0
+        if(result.detectedBalls<2){
+            framesWithoutUsableBalls++
+            if(framesWithoutUsableBalls>=30) {
+                gameSessionStarted=false
+                resetStability()
+            }
+        } else {
+            framesWithoutUsableBalls=0
+        }
+        if(!result.guidesReady||result.lines.isEmpty()){resetStability();return false}
         // Before the first guide, wait for a visible rack rather than treating a
         // pre-game/loading table as an active match. Once started, allow late-game
         // frames with fewer remaining balls.
