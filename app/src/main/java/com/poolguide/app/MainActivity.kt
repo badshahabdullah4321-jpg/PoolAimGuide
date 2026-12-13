@@ -1,20 +1,33 @@
 package com.poolguide.app
 
 import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.media.projection.MediaProjectionManager
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.view.Gravity
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 
 class MainActivity : Activity() {
     private lateinit var status: TextView
+    private var waitingForOverlayPermission = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        buildScreen()
+    }
+
+    private fun buildScreen() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(32, 32, 32, 32)
+            setPadding(dp(24), dp(24), dp(24), dp(24))
         }
         val heading = TextView(this).apply {
             text = "PoolAimGuide"
@@ -22,27 +35,90 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
         }
         status = TextView(this).apply {
-            text = "STEP 1 READY\n\nClean Android foundation installed.\nNo screen capture or aiming features are active in this step."
+            text = "STEP 2 READY\n\nScreen capture and transparent overlay foundation.\nNo ball detection or aiming guidance is active yet."
             textSize = 16f
             gravity = Gravity.CENTER
-            setPadding(0, 28, 0, 28)
+            setPadding(0, dp(24), 0, dp(24))
         }
-        val checkButton = Button(this).apply {
-            text = "Run basic UI check"
+        val startButton = Button(this).apply {
+            text = "Start screen capture + overlay"
+            setOnClickListener { beginCapturePermissionFlow() }
+        }
+        val stopButton = Button(this).apply {
+            text = "Stop capture"
             setOnClickListener {
-                status.text = "STEP 1 UI CHECK PASSED\n\nThe app launched and button interaction works."
+                startService(Intent(this@MainActivity, CaptureService::class.java).setAction(CaptureService.ACTION_STOP))
+                status.text = "CAPTURE STOP REQUESTED\n\nThe overlay and screen capture are being stopped."
             }
         }
-        val resetButton = Button(this).apply {
-            text = "Reset check"
-            setOnClickListener {
-                status.text = "STEP 1 READY\n\nClean Android foundation installed.\nNo screen capture or aiming features are active in this step."
-            }
+        val note = TextView(this).apply {
+            text = "Android will ask you to approve screen sharing for each session. The overlay is transparent and does not intercept game touches."
+            textSize = 13f
+            gravity = Gravity.CENTER
+            setPadding(0, dp(18), 0, 0)
         }
         root.addView(heading)
         root.addView(status)
-        root.addView(checkButton)
-        root.addView(resetButton)
+        root.addView(startButton)
+        root.addView(stopButton)
+        root.addView(note)
         setContentView(root)
+    }
+
+    private fun beginCapturePermissionFlow() {
+        if (!Settings.canDrawOverlays(this)) {
+            waitingForOverlayPermission = true
+            val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+            startActivityForResult(intent, REQUEST_OVERLAY)
+            status.text = "OVERLAY PERMISSION NEEDED\n\nAllow PoolAimGuide to display over other apps, then return here."
+            return
+        }
+        requestScreenCapture()
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_OVERLAY) {
+            waitingForOverlayPermission = false
+            if (Settings.canDrawOverlays(this)) {
+                requestScreenCapture()
+            } else {
+                status.text = "OVERLAY PERMISSION NOT GRANTED\n\nEnable it in Android settings and try again."
+            }
+        } else if (requestCode == REQUEST_CAPTURE) {
+            if (resultCode == RESULT_OK && data != null) {
+                val serviceIntent = Intent(this, CaptureService::class.java).apply {
+                    action = CaptureService.ACTION_START
+                    putExtra(CaptureService.EXTRA_RESULT_CODE, resultCode)
+                    putExtra(CaptureService.EXTRA_RESULT_DATA, data)
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent)
+                else startService(serviceIntent)
+                status.text = "STARTING CAPTURE…\n\nWait for the CAPTURE ACTIVE overlay to appear."
+            } else {
+                status.text = "SCREEN CAPTURE NOT APPROVED\n\nTap Start screen capture + overlay to try again."
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (waitingForOverlayPermission && Settings.canDrawOverlays(this)) {
+            waitingForOverlayPermission = false
+            requestScreenCapture()
+        }
+    }
+
+    private fun requestScreenCapture() {
+        val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        status.text = "WAITING FOR SCREEN-CAPTURE APPROVAL…"
+        startActivityForResult(manager.createScreenCaptureIntent(), REQUEST_CAPTURE)
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    companion object {
+        private const val REQUEST_OVERLAY = 4101
+        private const val REQUEST_CAPTURE = 4102
     }
 }
