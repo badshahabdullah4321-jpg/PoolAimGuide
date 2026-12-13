@@ -25,7 +25,12 @@ object ShotPlanner {
         ballRadius: Double,
         palette: IntArray
     ): List<GuideLine> {
-        if (right <= left || bottom <= top || ballRadius <= 0.0 || palette.isEmpty()) return emptyList()
+        if (right <= left || bottom <= top || !ballRadius.isFinite() || ballRadius <= 0.0 || palette.isEmpty()) return emptyList()
+        if (!cue.x.isFinite() || !cue.y.isFinite()) return emptyList()
+        if (objectBalls.any { !it.x.isFinite() || !it.y.isFinite() } ||
+            allBalls.any { !it.x.isFinite() || !it.y.isFinite() }) return emptyList()
+        val validObjects = objectBalls.filter { inside(it, left, top, right, bottom, ballRadius) }
+        if (validObjects.isEmpty()) return emptyList()
         val pockets = listOf(
             ShotPoint(left, top), ShotPoint((left + right) / 2.0, top), ShotPoint(right, top),
             ShotPoint(left, bottom), ShotPoint((left + right) / 2.0, bottom), ShotPoint(right, bottom)
@@ -34,7 +39,7 @@ object ShotPlanner {
         val blockers = allBalls.filter { distance(it, cue) > ballRadius * 1.4 }
         var colorIndex = 0
 
-        for (target in objectBalls.take(12)) {
+        for (target in validObjects.take(12)) {
             val color = palette[colorIndex++ % palette.size]
             for (pocket in pockets) {
                 val objectDirection = unit(pocket.x - target.x, pocket.y - target.y) ?: continue
