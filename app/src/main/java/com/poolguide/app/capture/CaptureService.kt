@@ -56,7 +56,6 @@ class CaptureService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_CALIBRATE) { beginManualCalibration(); return START_NOT_STICKY }
-        if (intent?.action == ACTION_SAVE_CALIBRATION) { saveCalibration(); return START_NOT_STICKY }
         if (intent?.action == ACTION_RESET_CALIBRATION) { resetCalibration(); return START_NOT_STICKY }
         if (intent?.action == ACTION_STOP) {
             stopCapture()
@@ -243,20 +242,11 @@ class CaptureService : Service() {
                 pixels[y * sampleWidth + x] = (0xff shl 24) or (red shl 16) or (green shl 8) or blue
             }
         }
-        // Once the user calibrates the table, restrict geometry scanning to that saved
-        // normalized screen region. The saved coordinates are a search ROI, not a colour mask.
-        val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val calibrated = prefs.getBoolean(KEY_SAVED, false)
-        val left = if (calibrated) (prefs.getFloat("left", 0f) * sampleWidth).toInt().coerceIn(0, sampleWidth - 1) else 0
-        val top = if (calibrated) (prefs.getFloat("top", 0f) * sampleHeight).toInt().coerceIn(0, sampleHeight - 1) else 0
-        val right = if (calibrated) (prefs.getFloat("right", 1f) * sampleWidth).toInt().coerceIn(left + 1, sampleWidth) else sampleWidth
-        val bottom = if (calibrated) (prefs.getFloat("bottom", 1f) * sampleHeight).toInt().coerceIn(top + 1, sampleHeight) else sampleHeight
-        val roiWidth = right - left
-        val roiHeight = bottom - top
-        val roiPixels = IntArray(roiWidth * roiHeight)
-        for (y in 0 until roiHeight) {
-            System.arraycopy(pixels, (top + y) * sampleWidth + left, roiPixels, y * roiWidth, roiWidth)
-        }
+        val left = 0
+        val top = 0
+        val roiWidth = sampleWidth
+        val roiHeight = sampleHeight
+        val roiPixels = pixels
         val scan = TableGeometryDetector.diagnose(roiWidth, roiHeight, roiPixels)
         val mapped = scan.detection?.let { d ->
             TableDetection(
@@ -274,9 +264,8 @@ class CaptureService : Service() {
     }
 
     private fun showOverlay() {
-        val prefs=getSharedPreferences(PREFS,Context.MODE_PRIVATE)
-        val saved=prefs.getBoolean(KEY_SAVED,false)
-        calibrationBounds=if(saved) RectF(prefs.getFloat("left",.10f),prefs.getFloat("top",.20f),prefs.getFloat("right",.90f),prefs.getFloat("bottom",.80f)) else RectF(.10f,.20f,.90f,.80f)
+        // Every launch starts with a fresh default frame; no calibration is persisted on-device.
+        calibrationBounds = RectF(.10f, .20f, .90f, .80f)
         windowManager=getSystemService(Context.WINDOW_SERVICE) as WindowManager
         val type=if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.O) LayoutParams.TYPE_APPLICATION_OVERLAY else {
             @Suppress("DEPRECATION") LayoutParams.TYPE_PHONE
@@ -355,14 +344,11 @@ class CaptureService : Service() {
         };return true}
     }
     private fun beginManualCalibration(){if(overlayView==null)return;addCalibrationHandles();Toast.makeText(this,"Only the four small handles capture touches; game controls elsewhere remain active.",Toast.LENGTH_LONG).show()}
-    private fun saveCalibration(){
-        getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit()
-            .putFloat("left",calibrationBounds.left).putFloat("top",calibrationBounds.top).putFloat("right",calibrationBounds.right).putFloat("bottom",calibrationBounds.bottom)
-            .putInt("capture_width",captureWidth).putInt("capture_height",captureHeight).putInt("orientation",resources.configuration.orientation).putBoolean(KEY_SAVED,true).apply()
-        removeCalibrationHandles();Toast.makeText(this,"Table frame saved on this device.",Toast.LENGTH_SHORT).show()
-        Log.i(TAG,"Saved calibrated ROI: $calibrationBounds")
+    private fun resetCalibration(){
+        calibrationBounds.set(.10f,.20f,.90f,.80f)
+        overlayView?.setBounds(calibrationBounds)
+        if(handleViews.isEmpty()) addCalibrationHandles() else positionCalibrationHandles()
     }
-    private fun resetCalibration(){calibrationBounds.set(.10f,.20f,.90f,.80f);overlayView?.setBounds(calibrationBounds);if(handleViews.isEmpty())addCalibrationHandles()else positionCalibrationHandles()}
 
     private fun stopCapture() {
         if (stopping) return
@@ -409,10 +395,7 @@ class CaptureService : Service() {
         const val ACTION_START = "com.poolguide.app.action.START_CAPTURE"
         const val ACTION_STOP = "com.poolguide.app.action.STOP_CAPTURE"
         const val ACTION_CALIBRATE = "com.poolguide.app.action.CALIBRATE"
-        const val ACTION_SAVE_CALIBRATION = "com.poolguide.app.action.SAVE_CALIBRATION"
         const val ACTION_RESET_CALIBRATION = "com.poolguide.app.action.RESET_CALIBRATION"
-        private const val PREFS = "poolaim_manual_calibration"
-        private const val KEY_SAVED = "saved"
         const val EXTRA_RESULT_CODE = "projection_result_code"
         const val EXTRA_RESULT_DATA = "projection_result_data"
         private const val CHANNEL_ID = "poolguide_capture"
