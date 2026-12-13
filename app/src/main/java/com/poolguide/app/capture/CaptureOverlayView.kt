@@ -7,7 +7,7 @@ import android.graphics.RectF
 import android.view.View
 import java.util.Locale
 
-/** Non-touchable full-display measurement overlay with explicit screen-origin diagnostics. */
+/** Transparent, non-touchable guide. Only the four separate corner handles receive touch input. */
 class CaptureOverlayView(
     context: Context,
     initial: RectF,
@@ -19,6 +19,12 @@ class CaptureOverlayView(
     private val d = resources.displayMetrics.density
     private val panel = Paint(3).apply { color = 0xD9101820.toInt() }
     private val text = Paint(3).apply { color = -1; textSize = 12f * d }
+    private val framePaint = Paint(3).apply {
+        color = 0xFF20E070.toInt()
+        style = Paint.Style.STROKE
+        strokeWidth = 3.5f * d
+    }
+    private val cornerPaint = Paint(3).apply { color = 0xFF20E070.toInt(); style = Paint.Style.FILL }
     private val bounds = RectF(initial)
     private val screenOrigin = IntArray(2)
     @Volatile private var frames = 0L
@@ -38,16 +44,38 @@ class CaptureOverlayView(
     override fun onDraw(c: Canvas) {
         super.onDraw(c)
         getLocationOnScreen(screenOrigin)
-        c.drawRoundRect(RectF(10f*d, 18f*d, 350f*d, 184f*d), 8f*d, 8f*d, panel)
-        c.drawText("STEP 1 • FULL SCREEN MEASURE", 18f*d, 39f*d, text)
-        c.drawText("Capture: ${captureWidth} × ${captureHeight} px", 18f*d, 61f*d, text)
-        c.drawText("Overlay view: ${width} × ${height} px", 18f*d, 82f*d, text)
-        c.drawText("Screen origin: ${screenOrigin[0]}, ${screenOrigin[1]} px", 18f*d, 103f*d, text)
-        c.drawText("Density: ${densityDpi} dpi • ${if (orientation == 2) "LANDSCAPE" else "PORTRAIT"}", 18f*d, 124f*d, text)
-        c.drawText("Frames: $frames", 18f*d, 145f*d, text)
+        val l = bounds.left * width
+        val t = bounds.top * height
+        val r = bounds.right * width
+        val b = bounds.bottom * height
+        c.drawRect(l, t, r, b, framePaint)
+        val handle = 7f * d
+        c.drawCircle(l, t, handle, cornerPaint)
+        c.drawCircle(r, t, handle, cornerPaint)
+        c.drawCircle(l, b, handle, cornerPaint)
+        c.drawCircle(r, b, handle, cornerPaint)
+
+        val sx = screenOrigin[0].toFloat()
+        val sy = screenOrigin[1].toFloat()
+        val left = (sx + l).toInt()
+        val top = (sy + t).toInt()
+        val right = (sx + r).toInt()
+        val bottom = (sy + b).toInt()
+        val frameW = right - left
+        val frameH = bottom - top
+
+        c.drawRoundRect(RectF(10f*d, 18f*d, 370f*d, 226f*d), 8f*d, 8f*d, panel)
+        c.drawText("LIVE FRAME ADJUSTMENT", 18f*d, 39f*d, text)
+        c.drawText("Screen/capture: ${captureWidth} x ${captureHeight} px", 18f*d, 61f*d, text)
+        c.drawText("Overlay: ${width} x ${height} px  origin: ${screenOrigin[0]},${screenOrigin[1]}", 18f*d, 82f*d, text)
+        c.drawText("Orientation: ${if (orientation == 2) "LANDSCAPE" else "PORTRAIT"} • ${densityDpi} dpi", 18f*d, 103f*d, text)
+        c.drawText("LEFT: $left   TOP: $top", 18f*d, 130f*d, text)
+        c.drawText("RIGHT: $right   BOTTOM: $bottom", 18f*d, 152f*d, text)
+        c.drawText("FRAME SIZE: ${frameW} x ${frameH} px", 18f*d, 174f*d, text)
+        c.drawText("Frames: $frames • Drag yellow corner handles", 18f*d, 196f*d, text)
         val s = scan
-        val line = if (s == null) "Scan paused • dimensions only" else
+        val line = if (s == null) "Adjust until the green frame fits the table inside" else
             String.format(Locale.US, "%s • edge %.1f%%", s.reason, s.edgePercent)
-        c.drawText(line, 18f*d, 166f*d, text)
+        c.drawText(line, 18f*d, 217f*d, text)
     }
 }
