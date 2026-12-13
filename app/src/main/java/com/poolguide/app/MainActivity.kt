@@ -55,7 +55,7 @@ class MainActivity : Activity() {
             text = "Save calibration"
             setOnClickListener {
                 startService(Intent(this@MainActivity, CaptureService::class.java).setAction(CaptureService.ACTION_SAVE_CALIBRATION))
-                status.text = "CALIBRATION SAVED\\n\\nCoordinates are stored on this device for reuse."
+                status.text = "CALIBRATION SAVED\n\\nCoordinates are stored on this device for reuse."
             }
         }
         val resetButton = Button(this).apply {
@@ -82,6 +82,8 @@ class MainActivity : Activity() {
         root.addView(status)
         root.addView(startButton)
         root.addView(recalibrateButton)
+        root.addView(saveButton)
+        root.addView(resetButton)
         root.addView(stopButton)
         root.addView(note)
         setContentView(root)
