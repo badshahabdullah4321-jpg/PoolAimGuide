@@ -16,7 +16,6 @@ import com.poolguide.app.capture.CaptureService
 
 class MainActivity : Activity() {
     private lateinit var status: TextView
-    private var waitingForOverlayPermission = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -35,7 +34,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
         }
         status = TextView(this).apply {
-            text = "PHASE 1 — FULL SCREEN DIMENSIONS\n\nStart capture first. We will measure the complete screen in pixels before creating any table frame."
+            text = "LIVE TABLE-FRAME SETUP\n\nScreen reference: 720 x 1600 px (your last measurement). Start capture, open 8 Ball Pool in landscape, then show the frame."
             textSize = 16f
             gravity = Gravity.CENTER
             setPadding(0, dp(24), 0, dp(24))
@@ -44,39 +43,29 @@ class MainActivity : Activity() {
             text = "Start screen capture + overlay"
             setOnClickListener { beginCapturePermissionFlow() }
         }
-        val recalibrateButton = Button(this).apply {
-            text = "Table frame setup — next phase"
-            isEnabled = false
+        val frameButton = Button(this).apply {
+            text = "Show / adjust green frame"
             setOnClickListener {
-                startService(Intent(this@MainActivity,CaptureService::class.java).setAction(CaptureService.ACTION_CALIBRATE))
-                status.text = "MANUAL CALIBRATION ENABLED\n\nDrag the four yellow corners, then tap SAVE FRAME."
-            }
-        }
-        val saveButton = Button(this).apply {
-            text = "Save frame — next phase"
-            isEnabled = false
-            setOnClickListener {
-                startService(Intent(this@MainActivity, CaptureService::class.java).setAction(CaptureService.ACTION_SAVE_CALIBRATION))
-                status.text = "CALIBRATION SAVED\n\\nCoordinates are stored on this device for reuse."
+                startService(Intent(this@MainActivity, CaptureService::class.java).setAction(CaptureService.ACTION_CALIBRATE))
+                status.text = "FRAME ACTIVE\n\nDrag the four yellow corner handles. The green rectangle and LEFT/TOP/RIGHT/BOTTOM/FRAME SIZE values update live. No coordinates are saved."
             }
         }
         val resetButton = Button(this).apply {
-            text = "Reset frame — next phase"
-            isEnabled = false
+            text = "Reset frame to default"
             setOnClickListener {
                 startService(Intent(this@MainActivity, CaptureService::class.java).setAction(CaptureService.ACTION_RESET_CALIBRATION))
-                status.text = "DEFAULT FRAME RESTORED\\n\\nAdjust the four handles, then save."
+                status.text = "Default frame restored. Adjust the four yellow handles."
             }
         }
         val stopButton = Button(this).apply {
             text = "Stop capture"
             setOnClickListener {
                 startService(Intent(this@MainActivity, CaptureService::class.java).setAction(CaptureService.ACTION_STOP))
-                status.text = "CAPTURE STOP REQUESTED\n\nThe overlay and screen capture are being stopped."
+                status.text = "Capture stopped."
             }
         }
         val note = TextView(this).apply {
-            text = "For this phase, no frame or detection runs. The overlay reports full screen/capture pixels, overlay dimensions, density and orientation. We will use these measurements as the coordinate foundation."
+            text = "Move each yellow corner until the green frame matches the INSIDE playing surface. Read the live pixel coordinates on the overlay and send me the final LEFT, TOP, RIGHT and BOTTOM values. This build does not save calibration on the phone."
             textSize = 13f
             gravity = Gravity.CENTER
             setPadding(0, dp(18), 0, 0)
@@ -84,8 +73,7 @@ class MainActivity : Activity() {
         root.addView(heading)
         root.addView(status)
         root.addView(startButton)
-        root.addView(recalibrateButton)
-        root.addView(saveButton)
+        root.addView(frameButton)
         root.addView(resetButton)
         root.addView(stopButton)
         root.addView(note)
@@ -94,10 +82,9 @@ class MainActivity : Activity() {
 
     private fun beginCapturePermissionFlow() {
         if (!Settings.canDrawOverlays(this)) {
-            waitingForOverlayPermission = true
             val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
             startActivityForResult(intent, REQUEST_OVERLAY)
-            status.text = "OVERLAY PERMISSION NEEDED\n\nAllow PoolAimGuide to display over other apps, then return here."
+            status.text = "Allow PoolAimGuide to display over other apps, then return here."
             return
         }
         requestScreenCapture()
@@ -106,12 +93,8 @@ class MainActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQUEST_OVERLAY) {
-            waitingForOverlayPermission = false
-            if (Settings.canDrawOverlays(this)) {
-                requestScreenCapture()
-            } else {
-                status.text = "OVERLAY PERMISSION NOT GRANTED\n\nEnable it in Android settings and try again."
-            }
+            if (Settings.canDrawOverlays(this)) requestScreenCapture()
+            else status.text = "Overlay permission not granted. Enable it and try again."
         } else if (requestCode == REQUEST_CAPTURE) {
             if (resultCode == RESULT_OK && data != null) {
                 val serviceIntent = Intent(this, CaptureService::class.java).apply {
@@ -121,16 +104,14 @@ class MainActivity : Activity() {
                 }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent)
                 else startService(serviceIntent)
-                status.text = "STARTING CAPTURE…\n\nWait for the CAPTURE ACTIVE overlay to appear."
-            } else {
-                status.text = "SCREEN CAPTURE NOT APPROVED\n\nTap Start screen capture + overlay to try again."
-            }
+                status.text = "Capture starting. After the overlay appears, return to PoolAimGuide and tap Show / adjust green frame."
+            } else status.text = "Screen capture not approved. Tap Start screen capture + overlay to try again."
         }
     }
 
     private fun requestScreenCapture() {
         val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        status.text = "WAITING FOR SCREEN-CAPTURE APPROVAL…"
+        status.text = "Waiting for screen-capture approval…"
         startActivityForResult(manager.createScreenCaptureIntent(), REQUEST_CAPTURE)
     }
 
