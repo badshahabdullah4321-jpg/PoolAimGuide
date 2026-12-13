@@ -120,9 +120,8 @@ class CaptureService : Service() {
         val metrics = DisplayMetrics()
         @Suppress("DEPRECATION")
         (getSystemService(Context.WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(metrics)
-        val dimensions = CaptureSizeCalculator.scaledDimensions(metrics.widthPixels, metrics.heightPixels)
-        val width = dimensions[0]
-        val height = dimensions[1]
+        val width = metrics.widthPixels
+        val height = metrics.heightPixels
         captureWidth = width
         captureHeight = height
         captureDensityDpi = metrics.densityDpi
@@ -198,9 +197,8 @@ class CaptureService : Service() {
         val metrics = DisplayMetrics()
         @Suppress("DEPRECATION")
         (getSystemService(Context.WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(metrics)
-        val dimensions = CaptureSizeCalculator.scaledDimensions(metrics.widthPixels, metrics.heightPixels)
-        val newWidth = dimensions[0]
-        val newHeight = dimensions[1]
+        val newWidth = metrics.widthPixels
+        val newHeight = metrics.heightPixels
         if (newWidth == captureWidth && newHeight == captureHeight) return
 
         try {
@@ -285,7 +283,7 @@ class CaptureService : Service() {
         }
         // This full-screen layer never receives touch events.
         val p=LayoutParams(-1,-1,type,LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_NOT_TOUCHABLE or LayoutParams.FLAG_LAYOUT_IN_SCREEN,PixelFormat.TRANSLUCENT).apply{gravity=Gravity.TOP or Gravity.START}
-        overlayParams=p;overlayView=CaptureOverlayView(this,calibrationBounds);windowManager?.addView(overlayView,p)
+        overlayParams=p;overlayView=CaptureOverlayView(this,calibrationBounds,captureWidth,captureHeight,metricsWidth(),metricsHeight(),captureDensityDpi,resources.configuration.orientation);windowManager?.addView(overlayView,p)
         if(!saved)addCalibrationHandles()
     }
 
