@@ -259,7 +259,7 @@ class CaptureService : Service() {
         }
         return scan.copy(
             detection = mapped,
-            reason = if (calibrated) "CALIBRATED ROI • ${scan.reason}" else scan.reason
+            reason = scan.reason
         )
     }
 
