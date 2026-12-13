@@ -35,7 +35,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
         }
         status = TextView(this).apply {
-            text = "ONE-TIME TABLE SETUP\n\nStart capture, then drag the green frame corners onto the table edges and save."
+            text = "PHASE 1 — FULL SCREEN DIMENSIONS\n\nStart capture first. We will measure the complete screen in pixels before creating any table frame."
             textSize = 16f
             gravity = Gravity.CENTER
             setPadding(0, dp(24), 0, dp(24))
@@ -45,21 +45,24 @@ class MainActivity : Activity() {
             setOnClickListener { beginCapturePermissionFlow() }
         }
         val recalibrateButton = Button(this).apply {
-            text = "Recalibrate table frame"
+            text = "Table frame setup — next phase"
+            isEnabled = false
             setOnClickListener {
                 startService(Intent(this@MainActivity,CaptureService::class.java).setAction(CaptureService.ACTION_CALIBRATE))
                 status.text = "MANUAL CALIBRATION ENABLED\n\nDrag the four yellow corners, then tap SAVE FRAME."
             }
         }
         val saveButton = Button(this).apply {
-            text = "Save calibration"
+            text = "Save frame — next phase"
+            isEnabled = false
             setOnClickListener {
                 startService(Intent(this@MainActivity, CaptureService::class.java).setAction(CaptureService.ACTION_SAVE_CALIBRATION))
                 status.text = "CALIBRATION SAVED\n\\nCoordinates are stored on this device for reuse."
             }
         }
         val resetButton = Button(this).apply {
-            text = "Reset calibration frame"
+            text = "Reset frame — next phase"
+            isEnabled = false
             setOnClickListener {
                 startService(Intent(this@MainActivity, CaptureService::class.java).setAction(CaptureService.ACTION_RESET_CALIBRATION))
                 status.text = "DEFAULT FRAME RESTORED\\n\\nAdjust the four handles, then save."
@@ -73,7 +76,7 @@ class MainActivity : Activity() {
             }
         }
         val note = TextView(this).apply {
-            text = "Only the four small yellow handles intercept touches; game controls elsewhere remain usable. Save once. The stored rectangle is the reference area for automatic geometry-based table localization."
+            text = "For this phase, no frame or detection runs. The overlay reports full screen/capture pixels, overlay dimensions, density and orientation. We will use these measurements as the coordinate foundation."
             textSize = 13f
             gravity = Gravity.CENTER
             setPadding(0, dp(18), 0, 0)
