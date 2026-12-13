@@ -107,7 +107,7 @@ object TableVision {
                 return GuideResult(table = bounds, detectedBalls = candidates.size, message = "Table located; waiting for balls")
             }
 
-            val ranked = candidates.sortedByDescending { it.whiteScore }
+            // Stable spatial order keeps trajectory colours/indices from jumping between frames.\n            candidates.sortWith(compareBy<BallCandidate> { it.point.y }.thenBy { it.point.x })\n            val ranked = candidates.sortedByDescending { it.whiteScore }
             val cueCandidate = ranked.firstOrNull()
             val runnerUp = ranked.getOrNull(1)?.whiteScore ?: 0.0
             // A cue-ball decision must be distinctly more confident than the next
