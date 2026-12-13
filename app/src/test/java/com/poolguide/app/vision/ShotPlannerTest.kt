@@ -59,6 +59,25 @@ class ShotPlannerTest {
             cue, listOf(target), listOf(cue, target, blocker),
             0.0, 0.0, 100.0, 60.0, 3.0, intArrayOf(1)
         )
-        assertTrue(lines.none { it.x1 == cue.x.toFloat() && it.x2 == target.x.toFloat() })
+        val cueApproachLines = lines.filter {
+            kotlin.math.abs(it.x1 - cue.x.toFloat()) < 0.01f &&
+                kotlin.math.abs(it.y1 - cue.y.toFloat()) < 0.01f
+        }
+        assertTrue(cueApproachLines.all {
+            distanceToSegment(
+                blocker,
+                ShotPoint(it.x1.toDouble(), it.y1.toDouble()),
+                ShotPoint(it.x2.toDouble(), it.y2.toDouble())
+            ) >= 5.4
+        })
+    }
+
+    private fun distanceToSegment(p: ShotPoint, a: ShotPoint, b: ShotPoint): Double {
+        val dx = b.x - a.x
+        val dy = b.y - a.y
+        val denominator = dx * dx + dy * dy
+        if (denominator == 0.0) return kotlin.math.hypot(p.x - a.x, p.y - a.y)
+        val t = (((p.x - a.x) * dx + (p.y - a.y) * dy) / denominator).coerceIn(0.0, 1.0)
+        return kotlin.math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy))
     }
 }
