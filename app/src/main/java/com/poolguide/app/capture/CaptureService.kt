@@ -213,6 +213,7 @@ class CaptureService : Service() {
             captureHeight = newHeight
             captureDensityDpi = metrics.densityDpi
             latestScan = null
+            overlayView?.post { positionCalibrationHandles() }
             previous?.setOnImageAvailableListener(null, null)
             previous?.close()
             Log.i(TAG, "Resized screen capture for orientation: ${newWidth}x${newHeight}")
