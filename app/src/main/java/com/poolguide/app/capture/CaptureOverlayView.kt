@@ -26,8 +26,6 @@ class CaptureOverlayView(
  fun updateFrame(n:Long,s:TableScanDiagnostics?){frames=n;scan=s;postInvalidateOnAnimation()}
  override fun onDraw(c:Canvas){
   super.onDraw(c)
-  c.drawRect(bounds.left*width,bounds.top*height,bounds.right*width,bounds.bottom*height,outline)
-  scan?.detection?.let{v->c.drawRect(v.left*width,v.top*height,v.right*width,v.bottom*height,autoOutline)}
   c.drawRoundRect(RectF(10f*d,18f*d,340f*d,154f*d),8f*d,8f*d,panel)
   c.drawText("STEP 1 • FULL SCREEN MEASURE",18f*d,39f*d,text)
   c.drawText("Screen/capture: ${captureWidth} × ${captureHeight} px",18f*d,61f*d,text)
