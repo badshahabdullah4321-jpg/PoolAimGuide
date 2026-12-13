@@ -63,8 +63,14 @@ class CaptureService : Service() {
    if(now-lastFrameAt<100L){image.close();processing.set(false);return@setOnImageAvailableListener}
    lastFrameAt=now
    try {
-    val bitmap=imageToBitmap(image); val guides=TableVision.analyze(bitmap)
-    overlay?.post { overlay?.setGuides(guides,w,h) }; bitmap.recycle()
+    val bitmap=imageToBitmap(image)
+    val scale = if (bitmap.width > 960) 960f / bitmap.width else 1f
+    val working = if (scale < 1f) Bitmap.createScaledBitmap(bitmap, 960, (bitmap.height * scale).toInt().coerceAtLeast(1), true) else bitmap
+    val detected = TableVision.analyze(working)
+    val guides = if (scale < 1f) scaleResult(detected, 1f / scale) else detected
+    overlay?.post { overlay?.setGuides(guides,w,h) }
+    if (working !== bitmap) working.recycle()
+    bitmap.recycle()
    } catch(_:Exception){} finally { image.close(); processing.set(false) }
   },handler)
   virtualDisplay=projection?.createVirtualDisplay("PoolAimGuide",w,h,metrics.densityDpi,DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,reader?.surface,null,handler)
@@ -72,6 +78,12 @@ class CaptureService : Service() {
   val params=WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT,WindowManager.LayoutParams.MATCH_PARENT,WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,PixelFormat.TRANSLUCENT)
   wm.addView(overlay,params)
+ }
+
+ private fun scaleResult(result:com.poolguide.app.vision.GuideResult,factor:Float):com.poolguide.app.vision.GuideResult {
+  val table=result.table?.let { android.graphics.RectF(it.left*factor,it.top*factor,it.right*factor,it.bottom*factor) }
+  val lines=result.lines.map { it.copy(x1=it.x1*factor,y1=it.y1*factor,x2=it.x2*factor,y2=it.y2*factor) }
+  return result.copy(lines=lines,table=table)
  }
  private fun imageToBitmap(image:Image):Bitmap {
   val p=image.planes[0]; val stride=p.rowStride; val pixel=p.pixelStride; val padded=image.width+(stride-pixel*image.width)/pixel
