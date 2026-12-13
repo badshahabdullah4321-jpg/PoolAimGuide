@@ -132,6 +132,7 @@ class CaptureService:Service(){
             // active session, avoiding a one-frame false reset from detector noise.
             if(framesInRackLayout>=5){
                 gameSessionStarted=false
+                framesInRackLayout=0
                 resetStability()
             }
             return false
