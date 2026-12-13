@@ -257,7 +257,7 @@ class CaptureService : Service() {
             LayoutParams.MATCH_PARENT,
             type,
             LayoutParams.FLAG_NOT_FOCUSABLE or
-                LayoutParams.FLAG_NOT_TOUCHABLE or
+                (if (isCalibrating) 0 else LayoutParams.FLAG_NOT_TOUCHABLE) or
                 LayoutParams.FLAG_NOT_TOUCH_MODAL or
                 LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
