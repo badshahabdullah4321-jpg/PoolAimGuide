@@ -39,6 +39,10 @@ class CaptureService : Service() {
     private var latestDetection: TableDetection? = null
     @Volatile private var stopping = false
     private var projectionCallback: MediaProjection.Callback? = null
+    private var displayListener: DisplayManager.DisplayListener? = null
+    private var captureWidth = 0
+    private var captureHeight = 0
+    private var captureDensityDpi = 0
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -108,33 +112,13 @@ class CaptureService : Service() {
         val dimensions = CaptureSizeCalculator.scaledDimensions(metrics.widthPixels, metrics.heightPixels)
         val width = dimensions[0]
         val height = dimensions[1]
+        captureWidth = width
+        captureHeight = height
+        captureDensityDpi = metrics.densityDpi
 
         captureThread = HandlerThread("PoolAimGuide-Capture").also { it.start() }
         captureHandler = Handler(captureThread!!.looper)
-        imageReader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2).also { reader ->
-            reader.setOnImageAvailableListener({ source ->
-                var image: Image? = null
-                try {
-                    image = source.acquireLatestImage()
-                    if (image != null) {
-                        frameCount += 1
-                        val now = SystemClock.elapsedRealtime()
-                        if (now - lastDetectionAt >= 250L) {
-                            lastDetectionAt = now
-                            latestDetection = detectTable(image)
-                        }
-                        overlayView?.updateFrame(frameCount, latestDetection)
-                        if (frameCount == 1L || frameCount % 120L == 0L) {
-                            Log.d(TAG, "Captured frame=$frameCount tableDetected=${latestDetection != null}")
-                        }
-                    }
-                } catch (error: Exception) {
-                    Log.w(TAG, "Frame acquisition failed", error)
-                } finally {
-                    image?.close()
-                }
-            }, captureHandler)
-        }
+        imageReader = createImageReader(width, height)
 
         val callback = object : MediaProjection.Callback() {
             override fun onStop() {
@@ -157,7 +141,73 @@ class CaptureService : Service() {
         ) ?: throw IllegalStateException("Virtual display could not be created")
 
         showOverlay()
-        Log.i(TAG, "Capture started at ${width}x${height}")
+        val listener = object : DisplayManager.DisplayListener {
+            override fun onDisplayAdded(displayId: Int) = Unit
+            override fun onDisplayRemoved(displayId: Int) = Unit
+            override fun onDisplayChanged(displayId: Int) {
+                if (displayId == android.view.Display.DEFAULT_DISPLAY) resizeCaptureForCurrentOrientation()
+            }
+        }
+        displayListener = listener
+        (getSystemService(Context.DISPLAY_SERVICE) as DisplayManager)
+            .registerDisplayListener(listener, captureHandler)
+        Log.i(TAG, "Capture started at ${width}x${height}; orientation changes will resize capture")
+    }
+
+    private fun createImageReader(width: Int, height: Int): ImageReader {
+        return ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2).also { reader ->
+            reader.setOnImageAvailableListener({ source ->
+                var image: Image? = null
+                try {
+                    image = source.acquireLatestImage()
+                    if (image != null) {
+                        frameCount += 1
+                        val now = SystemClock.elapsedRealtime()
+                        if (now - lastDetectionAt >= 250L) {
+                            lastDetectionAt = now
+                            latestDetection = detectTable(image)
+                        }
+                        overlayView?.updateFrame(frameCount, latestDetection)
+                        if (frameCount == 1L || frameCount % 120L == 0L) {
+                            Log.d(TAG, "Captured frame=$frameCount size=${image.width}x${image.height} tableDetected=${latestDetection != null}")
+                        }
+                    }
+                } catch (error: Exception) {
+                    Log.w(TAG, "Frame acquisition failed", error)
+                } finally {
+                    image?.close()
+                }
+            }, captureHandler)
+        }
+    }
+
+    /** MediaProjection keeps its original buffer size unless resized after rotation. */
+    private fun resizeCaptureForCurrentOrientation() {
+        if (stopping || virtualDisplay == null || captureHandler == null) return
+        val metrics = DisplayMetrics()
+        @Suppress("DEPRECATION")
+        (getSystemService(Context.WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(metrics)
+        val dimensions = CaptureSizeCalculator.scaledDimensions(metrics.widthPixels, metrics.heightPixels)
+        val newWidth = dimensions[0]
+        val newHeight = dimensions[1]
+        if (newWidth == captureWidth && newHeight == captureHeight) return
+
+        try {
+            val replacement = createImageReader(newWidth, newHeight)
+            val previous = imageReader
+            virtualDisplay?.resize(newWidth, newHeight, metrics.densityDpi)
+            virtualDisplay?.setSurface(replacement.surface)
+            imageReader = replacement
+            captureWidth = newWidth
+            captureHeight = newHeight
+            captureDensityDpi = metrics.densityDpi
+            latestDetection = null
+            previous?.setOnImageAvailableListener(null, null)
+            previous?.close()
+            Log.i(TAG, "Resized screen capture for orientation: ${newWidth}x${newHeight}")
+        } catch (error: Exception) {
+            Log.e(TAG, "Could not resize capture after orientation change", error)
+        }
     }
 
     /** Downsample RGBA capture before CPU-based green-felt segmentation. */
@@ -221,6 +271,12 @@ class CaptureService : Service() {
             latestDetection = null
             virtualDisplay?.release()
             virtualDisplay = null
+            displayListener?.let { listener ->
+                try {
+                    (getSystemService(Context.DISPLAY_SERVICE) as DisplayManager).unregisterDisplayListener(listener)
+                } catch (_: Exception) { }
+            }
+            displayListener = null
             imageReader?.setOnImageAvailableListener(null, null)
             imageReader?.close()
             imageReader = null
