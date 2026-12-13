@@ -42,7 +42,7 @@ class CaptureOverlayView(context: Context) : View(context) {
         canvas.drawRoundRect(badge, 10f * density, 10f * density, backgroundPaint)
         canvas.drawText("PoolAimGuide  •  TABLE SCAN", 22f * density, 55f * density, textPaint)
         val message = if (found == null) "Frames: $frames  •  Table not found"
-            else "Frames: $frames  •  Candidate \${(found.confidence * 100).toInt()}%"
+            else "Frames: $frames  •  Candidate ${(found.confidence * 100).toInt()}%"
         canvas.drawText(message, 22f * density, 73f * density, textPaint)
     }
 }
