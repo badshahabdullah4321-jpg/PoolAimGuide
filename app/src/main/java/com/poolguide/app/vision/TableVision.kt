@@ -14,6 +14,8 @@ import kotlin.math.hypot
 import kotlin.math.max
 
 object TableVision {
+    private data class BallCandidate(val point: ShotPoint, val radius: Double, val whiteScore: Double)
+
     fun analyze(bitmap: Bitmap): GuideResult {
         val rgba = Mat()
         val hsv = Mat()
@@ -49,43 +51,45 @@ object TableVision {
 
             Imgproc.cvtColor(rgba, gray, Imgproc.COLOR_RGBA2GRAY)
             Imgproc.GaussianBlur(gray, gray, Size(9.0, 9.0), 2.0)
+            val expectedRadius = max(6.0, minOf(rect.width, rect.height) * 0.018)
             Imgproc.HoughCircles(
                 gray, circles, Imgproc.HOUGH_GRADIENT, 1.4,
                 max(13.0, rect.width / 38.0), 100.0, 23.0,
-                5, max(18, rect.width / 18)
+                max(4, (expectedRadius * 0.65).toInt()),
+                max(18, (expectedRadius * 1.55).toInt())
             )
 
-            val balls = ArrayList<ShotPoint>()
-            val whiteCandidates = ArrayList<ShotPoint>()
+            val candidates = ArrayList<BallCandidate>()
             for (i in 0 until circles.cols()) {
                 val c = circles.get(0, i) ?: continue
                 val x = c[0]
                 val y = c[1]
+                val detectedRadius = if (c.size > 2) c[2] else expectedRadius
                 if (x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom) continue
-                val sample = hsv.get(
-                    y.toInt().coerceIn(0, hsv.rows() - 1),
-                    x.toInt().coerceIn(0, hsv.cols() - 1)
-                ) ?: continue
-                val point = ShotPoint(x, y)
-                balls.add(point)
-                if (sample[1] < 75.0 && sample[2] > 145.0) whiteCandidates.add(point)
+                val whiteScore = whitePatchScore(hsv, x, y, detectedRadius)
+                candidates.add(BallCandidate(ShotPoint(x, y), detectedRadius, whiteScore))
             }
 
-            val cue = whiteCandidates.minByOrNull {
-                hypot(it.x - (bounds.left + bounds.width() * 0.22),
-                    it.y - (bounds.top + bounds.height() * 0.5))
-            } ?: return GuideResult(
-                table = bounds, detectedBalls = balls.size,
-                message = "Table found; cue ball not confidently identified"
-            )
-
+            // Select by local colour evidence, not by an assumed fixed cue-ball location.
+            val cueCandidate = candidates.filter { it.whiteScore >= 0.42 }
+                .maxByOrNull { it.whiteScore }
+                ?: return GuideResult(
+                    table = bounds, detectedBalls = candidates.size,
+                    message = "Table found; cue ball not confidently identified"
+                )
+            val cue = cueCandidate.point
+            val balls = candidates.map { it.point }
             if (balls.size < 2) return GuideResult(
                 table = bounds, detectedBalls = balls.size,
                 message = "Table found; waiting for object balls"
             )
 
-            val radius = max(8.0, rect.width * 0.012)
-            val objects = balls.filter { hypot(it.x - cue.x, it.y - cue.y) > rect.width * 0.045 }
+            val radius = candidates.map { it.radius }.sorted().let { values ->
+                if (values.isEmpty()) expectedRadius else values[values.size / 2]
+            }
+            val objects = candidates.filter { it !== cueCandidate }
+                .map { it.point }
+                .filter { hypot(it.x - cue.x, it.y - cue.y) > radius * 1.7 }
             val palette = intArrayOf(
                 Color.CYAN, Color.YELLOW, Color.MAGENTA,
                 Color.GREEN, Color.RED, Color.BLUE
@@ -106,7 +110,7 @@ object TableVision {
                 lines = lines,
                 table = bounds,
                 detectedBalls = balls.size,
-                message = "Experimental geometry: " + balls.size + " balls • " + lines.size + " guide segments"
+                message = "Experimental estimate: " + balls.size + " balls • " + lines.size + " guide segments"
             )
         } catch (_: Exception) {
             return GuideResult(message = "Vision processing failed; keep the full table visible")
@@ -119,5 +123,25 @@ object TableVision {
             circles.release()
             contours.forEach { it.release() }
         }
+    }
+
+    private fun whitePatchScore(hsv: Mat, centerX: Double, centerY: Double, ballRadius: Double): Double {
+        val sampleRadius = max(2, (ballRadius * 0.42).toInt())
+        val cx = centerX.toInt()
+        val cy = centerY.toInt()
+        var sampled = 0
+        var white = 0
+        for (dy in -sampleRadius..sampleRadius) {
+            for (dx in -sampleRadius..sampleRadius) {
+                if (dx * dx + dy * dy > sampleRadius * sampleRadius) continue
+                val x = cx + dx
+                val y = cy + dy
+                if (x !in 0 until hsv.cols() || y !in 0 until hsv.rows()) continue
+                val pixel = hsv.get(y, x) ?: continue
+                sampled++
+                if (pixel[1] <= 72.0 && pixel[2] >= 132.0) white++
+            }
+        }
+        return if (sampled == 0) 0.0 else white.toDouble() / sampled
     }
 }
