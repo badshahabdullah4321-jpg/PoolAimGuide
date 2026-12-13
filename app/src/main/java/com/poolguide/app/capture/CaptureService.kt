@@ -41,6 +41,7 @@ class CaptureService:Service(){
     private var stableFrameCount=0
     private var framesWithoutTable=0
     private var framesWithoutUsableBalls=0
+    private var framesInRackLayout=0
     private var gameSessionStarted=false
     private var previousGuides:GuideResult?=null
 
@@ -125,6 +126,18 @@ class CaptureService:Service(){
             return false
         }
         framesWithoutTable=0
+        if(result.message.contains("waiting for game to start", ignoreCase=true)){
+            framesInRackLayout++
+            // Require several consecutive rack-layout frames before resetting the
+            // active session, avoiding a one-frame false reset from detector noise.
+            if(framesInRackLayout>=5){
+                gameSessionStarted=false
+                resetStability()
+            }
+            return false
+        } else {
+            framesInRackLayout=0
+        }
         if(result.detectedBalls<2){
             framesWithoutUsableBalls++
             if(framesWithoutUsableBalls>=30) {
