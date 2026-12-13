@@ -18,6 +18,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
+import android.os.SystemClock
 import android.util.DisplayMetrics
 import android.util.Log
 import android.view.Gravity
@@ -34,6 +35,8 @@ class CaptureService : Service() {
     private var captureThread: HandlerThread? = null
     private var captureHandler: Handler? = null
     private var frameCount = 0L
+    private var lastDetectionAt = 0L
+    private var latestDetection: TableDetection? = null
     @Volatile private var stopping = false
     private var projectionCallback: MediaProjection.Callback? = null
 
@@ -115,9 +118,14 @@ class CaptureService : Service() {
                     image = source.acquireLatestImage()
                     if (image != null) {
                         frameCount += 1
-                        overlayView?.setFrameCount(frameCount)
+                        val now = SystemClock.elapsedRealtime()
+                        if (now - lastDetectionAt >= 250L) {
+                            lastDetectionAt = now
+                            latestDetection = detectTable(image)
+                        }
+                        overlayView?.updateFrame(frameCount, latestDetection)
                         if (frameCount == 1L || frameCount % 120L == 0L) {
-                            Log.d(TAG, "Captured frame=$frameCount timestampNs=${image.timestamp}")
+                            Log.d(TAG, "Captured frame=$frameCount tableDetected=${latestDetection != null}")
                         }
                     }
                 } catch (error: Exception) {
@@ -152,6 +160,32 @@ class CaptureService : Service() {
         Log.i(TAG, "Capture started at ${width}x${height}")
     }
 
+    /** Downsample RGBA capture before CPU-based green-felt segmentation. */
+    private fun detectTable(image: Image): TableDetection? {
+        val plane = image.planes.firstOrNull() ?: return null
+        val buffer = plane.buffer
+        val pixelStride = plane.pixelStride
+        val rowStride = plane.rowStride
+        val sourceWidth = image.width
+        val sourceHeight = image.height
+        val scale = maxOf(1, maxOf(sourceWidth, sourceHeight) / 360)
+        val sampleWidth = (sourceWidth + scale - 1) / scale
+        val sampleHeight = (sourceHeight + scale - 1) / scale
+        val pixels = IntArray(sampleWidth * sampleHeight)
+        for (y in 0 until sampleHeight) {
+            val sourceY = minOf(sourceHeight - 1, y * scale)
+            for (x in 0 until sampleWidth) {
+                val sourceX = minOf(sourceWidth - 1, x * scale)
+                val offset = sourceY * rowStride + sourceX * pixelStride
+                val red = buffer.get(offset).toInt() and 0xff
+                val green = buffer.get(offset + 1).toInt() and 0xff
+                val blue = buffer.get(offset + 2).toInt() and 0xff
+                pixels[y * sampleWidth + x] = (0xff shl 24) or (red shl 16) or (green shl 8) or blue
+            }
+        }
+        return TableGeometryDetector.detect(sampleWidth, sampleHeight, pixels)
+    }
+
     private fun showOverlay() {
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -184,6 +218,7 @@ class CaptureService : Service() {
                 try { windowManager?.removeView(view) } catch (_: Exception) { }
             }
             overlayView = null
+            latestDetection = null
             virtualDisplay?.release()
             virtualDisplay = null
             imageReader?.setOnImageAvailableListener(null, null)
