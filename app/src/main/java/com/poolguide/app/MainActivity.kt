@@ -47,7 +47,7 @@ class MainActivity : Activity() {
             text = "Show / adjust green frame"
             setOnClickListener {
                 startService(Intent(this@MainActivity, CaptureService::class.java).setAction(CaptureService.ACTION_CALIBRATE))
-                status.text = "FRAME ACTIVE\n\nDrag the four yellow corner handles. The green rectangle and LEFT/TOP/RIGHT/BOTTOM/FRAME SIZE values update live. No coordinates are saved."
+                status.text = "FRAME ACTIVE\n\nDrag the GREEN frame edges to resize it, or drag the centre MOVE control to move it. Game touches outside the narrow controls pass through. No coordinates are saved."
             }
         }
         val resetButton = Button(this).apply {
@@ -65,7 +65,7 @@ class MainActivity : Activity() {
             }
         }
         val note = TextView(this).apply {
-            text = "Move each yellow corner until the green frame matches the INSIDE playing surface. Read the live pixel coordinates on the overlay and send me the final LEFT, TOP, RIGHT and BOTTOM values. This build does not save calibration on the phone."
+            text = "Drag the green TOP/RIGHT/BOTTOM/LEFT edge bars to fit the INSIDE playing surface. Drag the centre MOVE control to reposition the whole frame. Read the live pixel coordinates on the overlay and send me the final LEFT, TOP, RIGHT and BOTTOM values. This build does not save calibration on the phone."
             textSize = 13f
             gravity = Gravity.CENTER
             setPadding(0, dp(18), 0, 0)
