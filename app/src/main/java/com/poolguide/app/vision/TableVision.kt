@@ -32,6 +32,7 @@ object TableVision {
         val gray = Mat()
         val tableGray = Mat()
         val circles = Mat()
+        val looseCircles = Mat()
         val contours = ArrayList<MatOfPoint>()
         try {
             Utils.bitmapToMat(bitmap, rgba)
@@ -75,32 +76,47 @@ object TableVision {
             // screen was searched, allowing buttons and HUD circles to become balls.
             Imgproc.cvtColor(rgba, gray, Imgproc.COLOR_RGBA2GRAY)
             val roi = gray.submat(rect)
-            Imgproc.GaussianBlur(roi, tableGray, Size(7.0, 7.0), 1.5)
-            val expectedRadius = max(5.0, min(rect.width, rect.height) * 0.017)
+            Imgproc.GaussianBlur(roi, tableGray, Size(5.0, 5.0), 1.2)
+
+            // Pool-ball radius is approximately 2.4–2.7% of the short table edge.
+            // The old 1.7% estimate made the search window too small on common
+            // landscape captures, so HoughCircles silently returned no balls.
+            val expectedRadius = max(4.0, min(rect.width, rect.height) * 0.025)
+            val minBallRadius = max(3, (expectedRadius * 0.55).toInt())
+            val maxBallRadius = max(12, (expectedRadius * 1.65).toInt())
+            val minDistance = max(8.0, expectedRadius * 1.35)
+
+            // Two sensitivity passes: the first is cleaner; the second recovers
+            // glossy/low-contrast balls that the previous single strict pass missed.
             Imgproc.HoughCircles(
-                tableGray, circles, Imgproc.HOUGH_GRADIENT, 1.25,
-                max(12.0, rect.width / 42.0), 105.0, 25.0,
-                max(4, (expectedRadius * 0.68).toInt()),
-                max(16, (expectedRadius * 1.42).toInt())
+                tableGray, circles, Imgproc.HOUGH_GRADIENT, 1.2,
+                minDistance, 100.0, 18.0, minBallRadius, maxBallRadius
+            )
+            Imgproc.HoughCircles(
+                tableGray, looseCircles, Imgproc.HOUGH_GRADIENT, 1.35,
+                minDistance, 90.0, 14.0, minBallRadius, maxBallRadius
             )
             roi.release()
 
             val candidates = ArrayList<BallCandidate>()
-            for (i in 0 until circles.cols()) {
-                val c = circles.get(0, i) ?: continue
-                if (c.size < 2) continue
-                val x = c[0] + rect.x
-                val y = c[1] + rect.y
-                val radius = if (c.size > 2) c[2] else expectedRadius
-                val margin = radius * 0.7
-                if (x < bounds.left + margin || x > bounds.right - margin ||
-                    y < bounds.top + margin || y > bounds.bottom - margin
-                ) continue
+            for (circleSet in listOf(circles, looseCircles)) {
+                for (i in 0 until circleSet.cols()) {
+                    val c = circleSet.get(0, i) ?: continue
+                    if (c.size < 2) continue
+                    val x = c[0] + rect.x
+                    val y = c[1] + rect.y
+                    val radius = if (c.size > 2) c[2] else expectedRadius
+                    val margin = radius * 0.75
+                    if (x < bounds.left + margin || x > bounds.right - margin ||
+                        y < bounds.top + margin || y > bounds.bottom - margin
+                    ) continue
 
-                // Ignore implausible radii and near-duplicate detections.
-                if (radius !in (expectedRadius * 0.62)..(expectedRadius * 1.48)) continue
-                if (candidates.any { hypot(it.point.x - x, it.point.y - y) < expectedRadius * 1.15 }) continue
-                candidates.add(BallCandidate(ShotPoint(x, y), radius, whitePatchScore(hsv, x, y, radius)))
+                    // Reject implausible sizes and merge overlapping detections
+                    // from the two sensitivity passes.
+                    if (radius !in (expectedRadius * 0.55)..(expectedRadius * 1.65)) continue
+                    if (candidates.any { hypot(it.point.x - x, it.point.y - y) < expectedRadius * 1.25 }) continue
+                    candidates.add(BallCandidate(ShotPoint(x, y), radius, whitePatchScore(hsv, x, y, radius)))
+                }
             }
 
             if (candidates.size < 2) {
@@ -114,8 +130,8 @@ object TableVision {
             val runnerUp = ranked.getOrNull(1)?.whiteScore ?: 0.0
             // A cue-ball decision must be distinctly more confident than the next
             // brightest ball; otherwise don't draw guesses from an ambiguous cue.
-            if (cueCandidate == null || cueCandidate.whiteScore < 0.60 ||
-                cueCandidate.whiteScore - runnerUp < 0.065
+            if (cueCandidate == null || cueCandidate.whiteScore < 0.42 ||
+                cueCandidate.whiteScore - runnerUp < 0.035
             ) {
                 return GuideResult(table = bounds, detectedBalls = candidates.size, message = "Table located; identifying cue ball")
             }
@@ -172,6 +188,7 @@ object TableVision {
             gray.release()
             tableGray.release()
             circles.release()
+            looseCircles.release()
             contours.forEach { it.release() }
         }
     }
@@ -189,7 +206,7 @@ object TableVision {
     }
 
     private fun whitePatchScore(hsv: Mat, cx: Double, cy: Double, radius: Double): Double {
-        val sampleRadius = max(2, (radius * 0.36).toInt())
+        val sampleRadius = max(2, (radius * 0.45).toInt())
         val centerX = cx.toInt()
         val centerY = cy.toInt()
         var sampled = 0
@@ -201,7 +218,7 @@ object TableVision {
             if (x !in 0 until hsv.cols() || y !in 0 until hsv.rows()) continue
             val pixel = hsv.get(y, x) ?: continue
             sampled++
-            if (pixel[1] <= 52.0 && pixel[2] >= 175.0) white++
+            if (pixel[1] <= 65.0 && pixel[2] >= 160.0) white++
         }
         return if (sampled == 0) 0.0 else white.toDouble() / sampled
     }
