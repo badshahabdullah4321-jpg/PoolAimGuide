@@ -243,57 +243,71 @@ class CaptureService : Service() {
     private fun showOverlay() {
         val prefs=getSharedPreferences(PREFS,Context.MODE_PRIVATE)
         val saved=prefs.getBoolean(KEY_SAVED,false)
-        val initial=if(saved) RectF(prefs.getFloat("left",.10f),prefs.getFloat("top",.20f),prefs.getFloat("right",.90f),prefs.getFloat("bottom",.80f)) else null
-        isCalibrating=!saved
-        windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
-        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            LayoutParams.TYPE_APPLICATION_OVERLAY
-        } else {
-            @Suppress("DEPRECATION")
-            LayoutParams.TYPE_PHONE
+        calibrationBounds=if(saved) RectF(prefs.getFloat("left",.10f),prefs.getFloat("top",.20f),prefs.getFloat("right",.90f),prefs.getFloat("bottom",.80f)) else RectF(.10f,.20f,.90f,.80f)
+        windowManager=getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        val type=if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.O) LayoutParams.TYPE_APPLICATION_OVERLAY else {
+            @Suppress("DEPRECATION") LayoutParams.TYPE_PHONE
         }
-        val params = LayoutParams(
-            LayoutParams.MATCH_PARENT,
-            LayoutParams.MATCH_PARENT,
-            type,
-            LayoutParams.FLAG_NOT_FOCUSABLE or
-                (if (isCalibrating) 0 else LayoutParams.FLAG_NOT_TOUCHABLE) or
-                LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-            PixelFormat.TRANSLUCENT
-        ).apply {
-            gravity = Gravity.TOP or Gravity.START
-        }
-        overlayParams=params
-        overlayView=CaptureOverlayView(this,initial,isCalibrating) { rect -> saveCalibration(rect) }
-        windowManager?.addView(overlayView,params)
+        // This full-screen layer never receives touch events.
+        val p=LayoutParams(-1,-1,type,LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_NOT_TOUCHABLE or LayoutParams.FLAG_LAYOUT_IN_SCREEN,PixelFormat.TRANSLUCENT).apply{gravity=Gravity.TOP or Gravity.START}
+        overlayParams=p;overlayView=CaptureOverlayView(this,calibrationBounds);windowManager?.addView(overlayView,p)
+        if(!saved)addCalibrationHandles()
     }
 
-    private fun beginManualCalibration() {
-        val view=overlayView ?: return
-        if(!isCalibrating) {
-            isCalibrating=true
-            view.enterCalibration()
-            overlayParams?.let { p ->
-                p.flags=p.flags and LayoutParams.FLAG_NOT_TOUCHABLE.inv()
-                try { windowManager?.updateViewLayout(view,p) } catch(e:Exception) { Log.e(TAG,"Enable calibration touch failed",e) }
-            }
+    private fun addCalibrationHandles(){
+        removeCalibrationHandles()
+        val wm=windowManager?:return
+        val type=if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.O) LayoutParams.TYPE_APPLICATION_OVERLAY else {
+            @Suppress("DEPRECATION") LayoutParams.TYPE_PHONE
+        }
+        repeat(4){i->
+            val v=FrameHandleView(i);val size=(48f*resources.displayMetrics.density).toInt()
+            val p=LayoutParams(size,size,type,LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_NOT_TOUCH_MODAL or LayoutParams.FLAG_LAYOUT_IN_SCREEN,PixelFormat.TRANSLUCENT).apply{gravity=Gravity.TOP or Gravity.START}
+            handleViews.add(v);wm.addView(v,p)
+        };positionCalibrationHandles()
+    }
+    private fun removeCalibrationHandles(){val wm=windowManager;handleViews.toList().forEach{try{wm?.removeView(it)}catch(_:Exception){}};handleViews.clear()}
+    private fun positionCalibrationHandles(){
+        val wm=windowManager?:return;val v=overlayView?:return
+        val w=v.width.takeIf{it>0}?:resources.displayMetrics.widthPixels;val h=v.height.takeIf{it>0}?:resources.displayMetrics.heightPixels
+        val xs=intArrayOf((calibrationBounds.left*w).toInt(),(calibrationBounds.right*w).toInt(),(calibrationBounds.left*w).toInt(),(calibrationBounds.right*w).toInt())
+        val ys=intArrayOf((calibrationBounds.top*h).toInt(),(calibrationBounds.top*h).toInt(),(calibrationBounds.bottom*h).toInt(),(calibrationBounds.bottom*h).toInt())
+        val size=(48f*resources.displayMetrics.density).toInt()
+        handleViews.forEachIndexed{i,handle->val lp=handle.layoutParams as? LayoutParams?:return@forEachIndexed
+            lp.x=(xs[i]-size/2).coerceIn(0,(w-size).coerceAtLeast(0));lp.y=(ys[i]-size/2).coerceIn(0,(h-size).coerceAtLeast(0))
+            try{wm.updateViewLayout(handle,lp)}catch(e:Exception){Log.w(TAG,"Handle update failed",e)}
         }
     }
-
-    private fun saveCalibration(rect: RectF) {
+    private fun updateCorner(i:Int,dxPx:Float,dyPx:Float){
+        val v=overlayView?:return;val w=(v.width.takeIf{it>0}?:resources.displayMetrics.widthPixels).toFloat();val h=(v.height.takeIf{it>0}?:resources.displayMetrics.heightPixels).toFloat()
+        val dx=dxPx/w;val dy=dyPx/h
+        when(i){
+            0->{calibrationBounds.left=(calibrationBounds.left+dx).coerceIn(0f,calibrationBounds.right-.08f);calibrationBounds.top=(calibrationBounds.top+dy).coerceIn(0f,calibrationBounds.bottom-.08f)}
+            1->{calibrationBounds.right=(calibrationBounds.right+dx).coerceIn(calibrationBounds.left+.08f,1f);calibrationBounds.top=(calibrationBounds.top+dy).coerceIn(0f,calibrationBounds.bottom-.08f)}
+            2->{calibrationBounds.left=(calibrationBounds.left+dx).coerceIn(0f,calibrationBounds.right-.08f);calibrationBounds.bottom=(calibrationBounds.bottom+dy).coerceIn(calibrationBounds.top+.08f,1f)}
+            3->{calibrationBounds.right=(calibrationBounds.right+dx).coerceIn(calibrationBounds.left+.08f,1f);calibrationBounds.bottom=(calibrationBounds.bottom+dy).coerceIn(calibrationBounds.top+.08f,1f)}
+        };v.setBounds(calibrationBounds);positionCalibrationHandles()
+    }
+    private inner class FrameHandleView(private val corner:Int):View(this@CaptureService){
+        private val p=Paint(3).apply{color=0xFFFFD166.toInt()}
+        private val t=Paint(3).apply{color=0xFF17212B.toInt();textSize=18f*resources.displayMetrics.density;textAlign=Paint.Align.CENTER}
+        private var x0=0f;private var y0=0f
+        override fun onDraw(c:Canvas){super.onDraw(c);val x=width/2f;val y=height/2f;c.drawCircle(x,y,width*.39f,p);c.drawText("↔",x,y+t.textSize*.34f,t)}
+        override fun onTouchEvent(e:MotionEvent):Boolean{when(e.actionMasked){
+            MotionEvent.ACTION_DOWN->{x0=e.rawX;y0=e.rawY;return true}
+            MotionEvent.ACTION_MOVE->{val dx=e.rawX-x0;val dy=e.rawY-y0;x0=e.rawX;y0=e.rawY;updateCorner(corner,dx,dy);return true}
+            MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL->return true
+        };return true}
+    }
+    private fun beginManualCalibration(){if(overlayView==null)return;addCalibrationHandles();Toast.makeText(this,"Only the four small handles capture touches; game controls elsewhere remain active.",Toast.LENGTH_LONG).show()}
+    private fun saveCalibration(){
         getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit()
-            .putFloat("left",rect.left).putFloat("top",rect.top).putFloat("right",rect.right).putFloat("bottom",rect.bottom)
-            .putBoolean(KEY_SAVED,true).apply()
-        isCalibrating=false
-        overlayParams?.let { p ->
-            p.flags=p.flags or LayoutParams.FLAG_NOT_TOUCHABLE
-            try { overlayView?.let { windowManager?.updateViewLayout(it,p) } } catch(e:Exception) { Log.e(TAG,"Lock calibration failed",e) }
-        }
-        overlayView?.invalidate()
-        Toast.makeText(this,"Table frame saved on this device",Toast.LENGTH_SHORT).show()
-        Log.i(TAG,"Manual calibration saved: $rect")
+            .putFloat("left",calibrationBounds.left).putFloat("top",calibrationBounds.top).putFloat("right",calibrationBounds.right).putFloat("bottom",calibrationBounds.bottom)
+            .putInt("capture_width",captureWidth).putInt("capture_height",captureHeight).putInt("orientation",resources.configuration.orientation).putBoolean(KEY_SAVED,true).apply()
+        removeCalibrationHandles();Toast.makeText(this,"Table frame saved on this device.",Toast.LENGTH_SHORT).show()
+        Log.i(TAG,"Saved calibrated ROI: $calibrationBounds")
     }
+    private fun resetCalibration(){calibrationBounds.set(.10f,.20f,.90f,.80f);overlayView?.setBounds(calibrationBounds);if(handleViews.isEmpty())addCalibrationHandles()else positionCalibrationHandles()}
 
     private fun stopCapture() {
         if (stopping) return
