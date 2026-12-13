@@ -268,7 +268,7 @@ class CaptureService : Service() {
                 try { windowManager?.removeView(view) } catch (_: Exception) { }
             }
             overlayView = null
-            latestDetection = null
+            latestScan = null
             virtualDisplay?.release()
             virtualDisplay = null
             displayListener?.let { listener ->
