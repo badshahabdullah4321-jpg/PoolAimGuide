@@ -1,4 +1,4 @@
-name: PoolAimGuide Step 1 Android build
+name: PoolAimGuide Step 2 Android build
 on:
   push:
     branches:
@@ -28,14 +28,14 @@ jobs:
         run: gradle --no-daemon clean testDebugUnitTest assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: PoolAimGuide-step1-debug-apk
+          name: PoolAimGuide-step2-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
-      - name: Publish Step 1 test APK
+      - name: Publish Step 2 test APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: step1-${{ github.run_number }}
-          name: PoolAimGuide Step 1 test build ${{ github.run_number }}
+          tag_name: step2-${{ github.run_number }}
+          name: PoolAimGuide Step 2 test build ${{ github.run_number }}
           prerelease: true
           files: app/build/outputs/apk/debug/app-debug.apk
