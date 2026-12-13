@@ -7,6 +7,7 @@ import org.opencv.android.Utils
 import org.opencv.core.Core
 import org.opencv.core.Mat
 import org.opencv.core.MatOfPoint
+import org.opencv.core.MatOfPoint2f
 import org.opencv.core.Scalar
 import org.opencv.core.Size
 import org.opencv.imgproc.Imgproc
@@ -144,7 +145,8 @@ object TableVision {
                 if (radius !in (expectedRadius * 0.55)..(expectedRadius * 1.65)) continue
                 val ratio = box.width.toDouble() / box.height.coerceAtLeast(1)
                 if (ratio !in 0.65..1.35) continue
-                val perimeter = Imgproc.arcLength(org.opencv.core.MatOfPoint2f(*candidateContour.toArray()), true)
+                val contourCurve = MatOfPoint2f(*candidateContour.toArray())
+                val perimeter = try { Imgproc.arcLength(contourCurve, true) } finally { contourCurve.release() }
                 val circularity = if (perimeter <= 0.0) 0.0 else 4.0 * Math.PI * area / (perimeter * perimeter)
                 if (circularity < 0.55) continue
                 val x = innerX + box.x + box.width / 2.0
