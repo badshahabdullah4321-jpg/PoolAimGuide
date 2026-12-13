@@ -1,0 +1,221 @@
+package com.poolguide.app.capture
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.graphics.PixelFormat
+import android.hardware.display.DisplayManager
+import android.hardware.display.VirtualDisplay
+import android.media.Image
+import android.media.ImageReader
+import android.media.projection.MediaProjection
+import android.media.projection.MediaProjectionManager
+import android.os.Build
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.IBinder
+import android.util.DisplayMetrics
+import android.util.Log
+import android.view.Gravity
+import android.view.WindowManager
+import android.view.WindowManager.LayoutParams
+import android.widget.Toast
+
+class CaptureService : Service() {
+    private var projection: MediaProjection? = null
+    private var virtualDisplay: VirtualDisplay? = null
+    private var imageReader: ImageReader? = null
+    private var overlayView: CaptureOverlayView? = null
+    private var windowManager: WindowManager? = null
+    private var captureThread: HandlerThread? = null
+    private var captureHandler: Handler? = null
+    private var frameCount = 0L
+    @Volatile private var stopping = false
+    private var projectionCallback: MediaProjection.Callback? = null
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            stopCapture()
+            return START_NOT_STICKY
+        }
+        if (intent?.action != ACTION_START) return START_NOT_STICKY
+
+        try {
+            startForegroundCompat()
+            val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, 0)
+            val resultData = if (Build.VERSION.SDK_INT >= 33) {
+                intent.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                intent.getParcelableExtra(EXTRA_RESULT_DATA) as? Intent
+            } ?: throw IllegalStateException("Missing screen-capture approval data")
+
+            val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            projection = manager.getMediaProjection(resultCode, resultData)
+                ?: throw IllegalStateException("Android did not create a screen-capture session")
+            startCapturePipeline()
+        } catch (error: Exception) {
+            Log.e(TAG, "Unable to start capture pipeline", error)
+            Toast.makeText(this, "PoolAimGuide could not start screen capture: ${error.message}", Toast.LENGTH_LONG).show()
+            stopCapture()
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun startForegroundCompat() {
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            manager.createNotificationChannel(
+                NotificationChannel(CHANNEL_ID, "PoolAimGuide capture", NotificationManager.IMPORTANCE_LOW)
+            )
+        }
+        val notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(this, CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.ic_menu_view)
+                .setContentTitle("PoolAimGuide is active")
+                .setContentText("Screen capture and transparent overlay are running")
+                .setOngoing(true)
+                .build()
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+                .setSmallIcon(android.R.drawable.ic_menu_view)
+                .setContentTitle("PoolAimGuide is active")
+                .setContentText("Screen capture and transparent overlay are running")
+                .setOngoing(true)
+                .build()
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+    }
+
+    private fun startCapturePipeline() {
+        val metrics = DisplayMetrics()
+        @Suppress("DEPRECATION")
+        (getSystemService(Context.WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(metrics)
+        val dimensions = CaptureSizeCalculator.scaledDimensions(metrics.widthPixels, metrics.heightPixels)
+        val width = dimensions[0]
+        val height = dimensions[1]
+
+        captureThread = HandlerThread("PoolAimGuide-Capture").also { it.start() }
+        captureHandler = Handler(captureThread!!.looper)
+        imageReader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2).also { reader ->
+            reader.setOnImageAvailableListener({ source ->
+                var image: Image? = null
+                try {
+                    image = source.acquireLatestImage()
+                    if (image != null) {
+                        frameCount += 1
+                        overlayView?.setFrameCount(frameCount)
+                        if (frameCount == 1L || frameCount % 120L == 0L) {
+                            Log.d(TAG, "Captured frame=$frameCount timestampNs=${image.timestamp}")
+                        }
+                    }
+                } catch (error: Exception) {
+                    Log.w(TAG, "Frame acquisition failed", error)
+                } finally {
+                    image?.close()
+                }
+            }, captureHandler)
+        }
+
+        val callback = object : MediaProjection.Callback() {
+            override fun onStop() {
+                Log.i(TAG, "MediaProjection stopped by Android")
+                stopCapture()
+            }
+        }
+        projectionCallback = callback
+        projection?.registerCallback(callback, captureHandler)
+
+        virtualDisplay = projection?.createVirtualDisplay(
+            "PoolAimGuide-ScreenCapture",
+            width,
+            height,
+            metrics.densityDpi,
+            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+            imageReader!!.surface,
+            null,
+            captureHandler
+        ) ?: throw IllegalStateException("Virtual display could not be created")
+
+        showOverlay()
+        Log.i(TAG, "Capture started at ${width}x${height}")
+    }
+
+    private fun showOverlay() {
+        windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            LayoutParams.TYPE_APPLICATION_OVERLAY
+        } else {
+            @Suppress("DEPRECATION")
+            LayoutParams.TYPE_PHONE
+        }
+        val params = LayoutParams(
+            LayoutParams.MATCH_PARENT,
+            LayoutParams.MATCH_PARENT,
+            type,
+            LayoutParams.FLAG_NOT_FOCUSABLE or
+                LayoutParams.FLAG_NOT_TOUCHABLE or
+                LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+        }
+        overlayView = CaptureOverlayView(this)
+        windowManager?.addView(overlayView, params)
+    }
+
+    private fun stopCapture() {
+        if (stopping) return
+        stopping = true
+        try {
+            overlayView?.let { view ->
+                try { windowManager?.removeView(view) } catch (_: Exception) { }
+            }
+            overlayView = null
+            virtualDisplay?.release()
+            virtualDisplay = null
+            imageReader?.setOnImageAvailableListener(null, null)
+            imageReader?.close()
+            imageReader = null
+            projectionCallback?.let { callback ->
+                try { projection?.unregisterCallback(callback) } catch (_: Exception) { }
+            }
+            projectionCallback = null
+            projection?.stop()
+            projection = null
+            captureThread?.quitSafely()
+            captureThread = null
+            captureHandler = null
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        } finally {
+            stopSelf()
+        }
+    }
+
+    override fun onDestroy() {
+        if (!stopping) stopCapture()
+        super.onDestroy()
+    }
+
+    companion object {
+        const val ACTION_START = "com.poolguide.app.action.START_CAPTURE"
+        const val ACTION_STOP = "com.poolguide.app.action.STOP_CAPTURE"
+        const val EXTRA_RESULT_CODE = "projection_result_code"
+        const val EXTRA_RESULT_DATA = "projection_result_data"
+        private const val CHANNEL_ID = "poolguide_capture"
+        private const val NOTIFICATION_ID = 202
+        private const val TAG = "PoolAimGuideCapture"
+    }
+}
