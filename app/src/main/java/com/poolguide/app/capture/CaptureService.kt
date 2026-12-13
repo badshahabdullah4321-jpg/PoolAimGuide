@@ -169,7 +169,7 @@ class CaptureService : Service() {
                         }
                         overlayView?.updateFrame(frameCount, latestScan)
                         if (frameCount == 1L || frameCount % 120L == 0L) {
-                            Log.d(TAG, "Captured frame=$frameCount size=${image.width}x${image.height} scan=${latestScan?.reason} green=${latestScan?.greenPercent}")
+                            Log.d(TAG, "Captured frame=$frameCount size=${image.width}x${image.height} scan=${latestScan?.reason} edge=${latestScan?.edgePercent}")
                         }
                     }
                 } catch (error: Exception) {
@@ -210,7 +210,7 @@ class CaptureService : Service() {
         }
     }
 
-    /** Downsample RGBA capture before CPU-based green-felt segmentation. */
+    /** Downsample RGBA capture before CPU-based colour-independent edge geometry scan. */
     private fun detectTable(image: Image): TableScanDiagnostics {
         val plane = image.planes.firstOrNull() ?: return TableScanDiagnostics(null,0,0,0f,0,0,0,"NO PLANE")
         val buffer = plane.buffer
