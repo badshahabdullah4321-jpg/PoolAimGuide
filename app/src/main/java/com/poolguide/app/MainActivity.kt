@@ -35,7 +35,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
         }
         status = TextView(this).apply {
-            text = "STEP 3 READY\n\nLive green-felt table boundary detection test.\nNo ball recognition or aiming guidance is active yet."
+            text = "MANUAL CALIBRATION READY\n\nStart capture, then drag the green frame corners onto the table edges and save."
             textSize = 16f
             gravity = Gravity.CENTER
             setPadding(0, dp(24), 0, dp(24))
@@ -43,6 +43,13 @@ class MainActivity : Activity() {
         val startButton = Button(this).apply {
             text = "Start screen capture + overlay"
             setOnClickListener { beginCapturePermissionFlow() }
+        }
+        val recalibrateButton = Button(this).apply {
+            text = "Recalibrate table frame"
+            setOnClickListener {
+                startService(Intent(this@MainActivity,CaptureService::class.java).setAction(CaptureService.ACTION_CALIBRATE))
+                status.text = "MANUAL CALIBRATION ENABLED\n\nDrag the four yellow corners, then tap SAVE FRAME."
+            }
         }
         val stopButton = Button(this).apply {
             text = "Stop capture"
@@ -52,7 +59,7 @@ class MainActivity : Activity() {
             }
         }
         val note = TextView(this).apply {
-            text = "Open 8 Ball Pool in landscape after capture starts. A green outline marks the detected table candidate; yellow dots show estimated corner and side-pocket anchors. The overlay does not intercept game touches."
+            text = "First use: frame opens in calibration mode. Drag yellow corners to table edges; drag inside to move it. Save locks the frame so game touches pass through. Use Recalibrate to adjust later."
             textSize = 13f
             gravity = Gravity.CENTER
             setPadding(0, dp(18), 0, 0)
@@ -60,6 +67,7 @@ class MainActivity : Activity() {
         root.addView(heading)
         root.addView(status)
         root.addView(startButton)
+        root.addView(recalibrateButton)
         root.addView(stopButton)
         root.addView(note)
         setContentView(root)
