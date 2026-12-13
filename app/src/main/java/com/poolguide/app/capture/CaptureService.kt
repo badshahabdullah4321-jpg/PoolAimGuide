@@ -304,119 +304,111 @@ class CaptureService : Service() {
         val type=if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.O) LayoutParams.TYPE_APPLICATION_OVERLAY else {
             @Suppress("DEPRECATION") LayoutParams.TYPE_PHONE
         }
-        repeat(5){i->
+        // Five small, independent touch windows: one on each GREEN edge and one
+        // in the centre. The rest of the screen remains pass-through to the game.
+        repeat(5){ i ->
             val v=FrameHandleView(i)
-            val size=(68f*resources.displayMetrics.density).toInt()
+            val horizontal = i == 0 || i == 2
+            val size = (if (i == 4) 76f else if (horizontal) 116f else 36f) * resources.displayMetrics.density
+            val cross = (if (i == 4) 76f else if (horizontal) 36f else 116f) * resources.displayMetrics.density
             val flags=LayoutParams.FLAG_NOT_FOCUSABLE or
                 LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                LayoutParams.FLAG_LAYOUT_NO_LIMITS
-            val p=LayoutParams(size,size,type,flags,PixelFormat.TRANSLUCENT).apply{
+                LayoutParams.FLAG_LAYOUT_IN_SCREEN
+            val p=LayoutParams(size.toInt(),cross.toInt(),type,flags,PixelFormat.TRANSLUCENT).apply{
                 gravity=Gravity.TOP or Gravity.START
                 alpha=1f
             }
             handleViews.add(v)
             wm.addView(v,p)
-            Log.i(TAG,"Added calibration handle corner=$i size=$size")
         }
-        // Wait until the full-screen overlay has completed layout before deriving screen coordinates.
         overlayView?.post { positionCalibrationHandles() }
-        Log.i(TAG,"Manual calibration handles active count=" + handleViews.size + " capture=" + captureWidth + "x" + captureHeight)
+        Log.i(TAG,"Green-edge touch targets active count=" + handleViews.size)
     }
     private fun removeCalibrationHandles(){val wm=windowManager;handleViews.toList().forEach{try{wm?.removeView(it)}catch(_:Exception){}};handleViews.clear()}
     private fun positionCalibrationHandles(){
-        val wm=windowManager?:return;val v=overlayView?:return
-        // Anchor touch windows to the *actual laid-out overlay view*, not the
-        // ImageReader buffer size. Android may inset/scale overlay windows differently.
-        val location = IntArray(2)
-        v.getLocationOnScreen(location)
-        val w=v.width.takeIf{it>0}?:captureWidth.takeIf{it>0}?:resources.displayMetrics.widthPixels
-        val h=v.height.takeIf{it>0}?:captureHeight.takeIf{it>0}?:resources.displayMetrics.heightPixels
-        val xs=intArrayOf(location[0]+(calibrationBounds.left*w).toInt(),location[0]+(calibrationBounds.right*w).toInt(),location[0]+(calibrationBounds.left*w).toInt(),location[0]+(calibrationBounds.right*w).toInt(),location[0]+((calibrationBounds.left+calibrationBounds.right)*.5f*w).toInt())
-        val ys=intArrayOf(location[1]+(calibrationBounds.top*h).toInt(),location[1]+(calibrationBounds.top*h).toInt(),location[1]+(calibrationBounds.bottom*h).toInt(),location[1]+(calibrationBounds.bottom*h).toInt(),location[1]+((calibrationBounds.top+calibrationBounds.bottom)*.5f*h).toInt())
-        val size=(76f*resources.displayMetrics.density).toInt()
-        handleViews.forEachIndexed{i,handle->val lp=handle.layoutParams as? LayoutParams?:return@forEachIndexed
-            // TYPE_APPLICATION_OVERLAY + TOP|START + LAYOUT_IN_SCREEN expects display
-            // coordinates here. Do not subtract the overlay view's screen origin:
-            // doing so offsets the touch windows away from the visible yellow targets.
-            lp.x=xs[i]-size/2
-            lp.y=ys[i]-size/2
-            try{wm.updateViewLayout(handle,lp)}catch(e:Exception){Log.w(TAG,"Handle update failed",e)}
+        val wm=windowManager?:return
+        val v=overlayView?:return
+        val origin=IntArray(2)
+        v.getLocationOnScreen(origin)
+        val w=v.width.takeIf{it>0}?:captureWidth
+        val h=v.height.takeIf{it>0}?:captureHeight
+        val left=origin[0]+(calibrationBounds.left*w).toInt()
+        val top=origin[1]+(calibrationBounds.top*h).toInt()
+        val right=origin[0]+(calibrationBounds.right*w).toInt()
+        val bottom=origin[1]+(calibrationBounds.bottom*h).toInt()
+        val centersX=intArrayOf((left+right)/2,right,(left+right)/2,left,(left+right)/2)
+        val centersY=intArrayOf(top,(top+bottom)/2,bottom,(top+bottom)/2,(top+bottom)/2)
+        handleViews.forEachIndexed{i,handle->
+            val lp=handle.layoutParams as? LayoutParams?:return@forEachIndexed
+            lp.x=centersX[i]-lp.width/2
+            lp.y=centersY[i]-lp.height/2
+            try{wm.updateViewLayout(handle,lp)}catch(e:Exception){Log.w(TAG,"Green-edge target update failed",e)}
         }
     }
     private fun updateCorner(i:Int,dxPx:Float,dyPx:Float){
         val v=overlayView?:return
-        val w=(v.width.takeIf{it>0}?:captureWidth.takeIf{it>0}?:resources.displayMetrics.widthPixels).toFloat()
-        val h=(v.height.takeIf{it>0}?:captureHeight.takeIf{it>0}?:resources.displayMetrics.heightPixels).toFloat()
+        val w=(v.width.takeIf{it>0}?:captureWidth).toFloat()
+        val h=(v.height.takeIf{it>0}?:captureHeight).toFloat()
         val dx=dxPx/w
         val dy=dyPx/h
         when(i){
-            0->{
-                calibrationBounds.left=(calibrationBounds.left+dx).coerceIn(0f,calibrationBounds.right-.08f)
-                calibrationBounds.top=(calibrationBounds.top+dy).coerceIn(0f,calibrationBounds.bottom-.08f)
-            }
-            1->{
-                calibrationBounds.right=(calibrationBounds.right+dx).coerceIn(calibrationBounds.left+.08f,1f)
-                calibrationBounds.top=(calibrationBounds.top+dy).coerceIn(0f,calibrationBounds.bottom-.08f)
-            }
-            2->{
-                calibrationBounds.left=(calibrationBounds.left+dx).coerceIn(0f,calibrationBounds.right-.08f)
-                calibrationBounds.bottom=(calibrationBounds.bottom+dy).coerceIn(calibrationBounds.top+.08f,1f)
-            }
-            3->{
-                calibrationBounds.right=(calibrationBounds.right+dx).coerceIn(calibrationBounds.left+.08f,1f)
-                calibrationBounds.bottom=(calibrationBounds.bottom+dy).coerceIn(calibrationBounds.top+.08f,1f)
-            }
-            4->{
-                val maxLeft=1f-calibrationBounds.width()
-                val maxTop=1f-calibrationBounds.height()
-                val left=(calibrationBounds.left+dx).coerceIn(0f,maxLeft)
-                val top=(calibrationBounds.top+dy).coerceIn(0f,maxTop)
+            0 -> calibrationBounds.top=(calibrationBounds.top+dy).coerceIn(0f,calibrationBounds.bottom-.08f)
+            1 -> calibrationBounds.right=(calibrationBounds.right+dx).coerceIn(calibrationBounds.left+.08f,1f)
+            2 -> calibrationBounds.bottom=(calibrationBounds.bottom+dy).coerceIn(calibrationBounds.top+.08f,1f)
+            3 -> calibrationBounds.left=(calibrationBounds.left+dx).coerceIn(0f,calibrationBounds.right-.08f)
+            4 -> {
                 val width=calibrationBounds.width()
                 val height=calibrationBounds.height()
+                val left=(calibrationBounds.left+dx).coerceIn(0f,1f-width)
+                val top=(calibrationBounds.top+dy).coerceIn(0f,1f-height)
                 calibrationBounds.set(left,top,left+width,top+height)
             }
         }
-        // Do not move touch windows while Android is dispatching this pointer stream.
-        // Repositioning the active window during ACTION_MOVE can cancel or strand the drag.
         v.setBounds(calibrationBounds)
     }
-    private inner class FrameHandleView(private val corner:Int):View(this@CaptureService){
-        private val p=Paint(3).apply{color=0xFFFFD400.toInt();style=Paint.Style.FILL}
-        private val outline=Paint(3).apply{color=0xFF111111.toInt();style=Paint.Style.STROKE;strokeWidth=3f*resources.displayMetrics.density}
-        private val t=Paint(3).apply{color=0xFF111111.toInt();textSize=12f*resources.displayMetrics.density;textAlign=Paint.Align.CENTER;typeface=android.graphics.Typeface.DEFAULT_BOLD}
-        private var x0=0f;private var y0=0f
+    private inner class FrameHandleView(private val edge:Int):View(this@CaptureService){
+        private val fill=Paint(3).apply{color=0xFF20E070.toInt();style=Paint.Style.FILL}
+        private val outline=Paint(3).apply{color=0xFF07130B.toInt();style=Paint.Style.STROKE;strokeWidth=2f*resources.displayMetrics.density}
+        private val label=Paint(3).apply{color=0xFF07130B.toInt();textSize=11f*resources.displayMetrics.density;textAlign=Paint.Align.CENTER;typeface=android.graphics.Typeface.DEFAULT_BOLD}
+        private var lastX=0f
+        private var lastY=0f
         init { isClickable=true; isFocusable=false; setWillNotDraw(false) }
-        override fun onDraw(c:Canvas){
-            super.onDraw(c)
-            val x=width/2f;val y=height/2f;val radius=width*.44f
-            c.drawCircle(x,y,radius,p);c.drawCircle(x,y,radius,outline)
-            c.drawText("DRAG",x,y+t.textSize*.35f,t)
+        override fun onDraw(canvas:Canvas){
+            super.onDraw(canvas)
+            val rect=android.graphics.RectF(2f,2f,width-2f,height-2f)
+            canvas.drawRoundRect(rect,10f,10f,fill)
+            canvas.drawRoundRect(rect,10f,10f,outline)
+            val name=when(edge){0->"TOP";1->"RIGHT";2->"BOTTOM";3->"LEFT";else->"MOVE"}
+            canvas.drawText(name,width/2f,height/2f+label.textSize*.35f,label)
         }
-        override fun onTouchEvent(e:MotionEvent):Boolean{when(e.actionMasked){
-            MotionEvent.ACTION_DOWN->{
-                x0=e.rawX;y0=e.rawY
-                overlayView?.setTouchStatus("TOUCH RECEIVED: handle $corner DOWN")
-                Log.d(TAG,"Handle $corner DOWN raw=${e.rawX},${e.rawY}")
-                return true
+        override fun onTouchEvent(e:MotionEvent):Boolean{
+            when(e.actionMasked){
+                MotionEvent.ACTION_DOWN->{
+                    lastX=e.rawX;lastY=e.rawY
+                    overlayView?.setTouchStatus("GREEN FRAME: $edge grabbed")
+                    return true
+                }
+                MotionEvent.ACTION_MOVE->{
+                    val dx=e.rawX-lastX;val dy=e.rawY-lastY
+                    lastX=e.rawX;lastY=e.rawY
+                    updateCorner(edge,dx,dy)
+                    overlayView?.setTouchStatus("GREEN FRAME MOVING: $edge")
+                    return true
+                }
+                MotionEvent.ACTION_UP->{
+                    overlayView?.setTouchStatus("GREEN FRAME ADJUSTED")
+                    positionCalibrationHandles()
+                    performClick()
+                    return true
+                }
+                MotionEvent.ACTION_CANCEL->{
+                    positionCalibrationHandles()
+                    overlayView?.setTouchStatus("GREEN FRAME DRAG CANCELLED")
+                    return true
+                }
             }
-            MotionEvent.ACTION_MOVE->{
-                val dx=e.rawX-x0;val dy=e.rawY-y0;x0=e.rawX;y0=e.rawY
-                overlayView?.setTouchStatus("DRAGGING: handle $corner")
-                updateCorner(corner,dx,dy)
-                return true
-            }
-            MotionEvent.ACTION_UP->{
-                overlayView?.setTouchStatus("DRAG COMPLETE: handle $corner")
-                positionCalibrationHandles()
-                performClick();Log.d(TAG,"Handle $corner UP");return true
-            }
-            MotionEvent.ACTION_CANCEL->{
-                positionCalibrationHandles()
-                overlayView?.setTouchStatus("DRAG CANCELLED: handle $corner")
-                return true
-            }
-        };return true}
+            return true
+        }
     }
     private fun beginManualCalibration(){
         if(overlayView==null){
@@ -425,7 +417,7 @@ class CaptureService : Service() {
             return
         }
         addCalibrationHandles()
-        Toast.makeText(this,"4 corner handles resize the frame; CENTRE handle moves the whole frame.",Toast.LENGTH_LONG).show()
+        Toast.makeText(this,"Drag a GREEN edge to resize; drag the centre MOVE target to move the frame.",Toast.LENGTH_LONG).show()
     }
     private fun resetCalibration(){
         calibrationBounds.set(.10f,.20f,.90f,.80f)
