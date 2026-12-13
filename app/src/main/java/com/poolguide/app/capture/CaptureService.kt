@@ -282,6 +282,11 @@ class CaptureService : Service() {
             x=0
             y=0
         }
+        // Android 12+ permits pass-through touches through an untrusted
+        // NOT_TOUCHABLE application overlay only when its opacity is <= 0.8.
+        // Keep this full-screen visual layer below that threshold; the five
+        // small handle windows above it remain touchable.
+        p.alpha = 0.79f
         overlayParams=p
         overlayView=CaptureOverlayView(this,calibrationBounds,captureWidth,captureHeight,captureDensityDpi,resources.configuration.orientation)
         windowManager?.addView(overlayView,p)
@@ -313,7 +318,8 @@ class CaptureService : Service() {
             val cross = (if (i == 4) 76f else if (horizontal) 36f else 116f) * resources.displayMetrics.density
             val flags=LayoutParams.FLAG_NOT_FOCUSABLE or
                 LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                LayoutParams.FLAG_LAYOUT_NO_LIMITS
             val p=LayoutParams(size.toInt(),cross.toInt(),type,flags,PixelFormat.TRANSLUCENT).apply{
                 gravity=Gravity.TOP or Gravity.START
                 alpha=1f
