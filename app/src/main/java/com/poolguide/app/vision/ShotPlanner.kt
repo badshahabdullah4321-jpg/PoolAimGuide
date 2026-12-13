@@ -25,7 +25,8 @@ object ShotPlanner {
         ballRadius: Double,
         palette: IntArray
     ): List<GuideLine> {
-        if (right <= left || bottom <= top || !ballRadius.isFinite() || ballRadius <= 0.0 || palette.isEmpty()) return emptyList()
+        if (!left.isFinite() || !top.isFinite() || !right.isFinite() || !bottom.isFinite() ||
+            right <= left || bottom <= top || !ballRadius.isFinite() || ballRadius <= 0.0 || palette.isEmpty()) return emptyList()
         if (!cue.x.isFinite() || !cue.y.isFinite()) return emptyList()
         if (objectBalls.any { !it.x.isFinite() || !it.y.isFinite() } ||
             allBalls.any { !it.x.isFinite() || !it.y.isFinite() }) return emptyList()
