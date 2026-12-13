@@ -264,8 +264,8 @@ class CaptureService : Service() {
     }
 
     private fun showOverlay() {
-        // Every launch starts with a fresh default frame; no calibration is persisted on-device.
-        calibrationBounds = RectF(.10f, .20f, .90f, .80f)
+        // The current in-memory frame survives an orientation-triggered overlay recreation.
+        // A fresh service instance always starts from the default RectF above.
         windowManager=getSystemService(Context.WINDOW_SERVICE) as WindowManager
         val type=if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.O) LayoutParams.TYPE_APPLICATION_OVERLAY else {
             @Suppress("DEPRECATION") LayoutParams.TYPE_PHONE
