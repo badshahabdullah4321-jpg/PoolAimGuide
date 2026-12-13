@@ -1,23 +1,14 @@
-# PoolAimGuide — Step 1 Foundation
+# PoolAimGuide
 
-A deliberately minimal app-startup baseline for rebuilding PoolAimGuide step by step.
+Android guidance-only foundation for 8 Ball Pool. The player aims and shoots manually.
 
-## Step 1 scope
-- Application ID: `com.poolguide.app`
-- Kotlin Android application; minSdk 24, targetSdk 35, compileSdk 35
-- Java/Kotlin JVM target 17
-- Launcher activity starts without requesting permissions
-- Basic UI interaction check and reset button
-- No MediaProjection, overlay permission, screen capture, vision processing, or aiming guides are enabled in Step 1
+## Step 2 — capture and overlay foundation
 
-## User test
-1. Install the Step 1 debug APK.
-2. Open PoolAimGuide and confirm **STEP 1 READY**.
-3. Tap **Run basic UI check** and confirm **STEP 1 UI CHECK PASSED** appears.
-4. Tap **Reset check** and confirm **STEP 1 READY** returns.
-5. Report whether installation, launch, and both buttons work. If anything fails, send the exact error or a screenshot.
+- Requests Android's one-session MediaProjection approval.
+- Captures the display through an RGBA ImageReader using a two-image buffer.
+- Drops stale frames with acquireLatestImage and always closes acquired images.
+- Draws a transparent, non-focusable, non-touchable overlay.
+- Provides an explicit stop action and releases projection, virtual display, reader, handler thread and overlay on shutdown.
+- Does not detect balls, identify the table, or calculate shots yet.
 
-## Automated checks
-GitHub Actions runs clean unit tests and a debug APK build. Passing CI confirms compilation and unit tests only; it does not prove device installation or gameplay behavior.
-
-Do not add screen capture, table detection, ball detection, or overlay until the user confirms Step 1 works on-device.
+The overlay is a technical test indicator, not aiming guidance. Screen content is processed locally and is not uploaded.
