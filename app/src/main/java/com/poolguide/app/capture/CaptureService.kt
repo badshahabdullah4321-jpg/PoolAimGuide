@@ -36,7 +36,7 @@ class CaptureService : Service() {
     private var captureHandler: Handler? = null
     private var frameCount = 0L
     private var lastDetectionAt = 0L
-    private var latestDetection: TableDetection? = null
+    private var latestScan: TableScanDiagnostics? = null
     @Volatile private var stopping = false
     private var projectionCallback: MediaProjection.Callback? = null
     private var displayListener: DisplayManager.DisplayListener? = null
@@ -165,11 +165,11 @@ class CaptureService : Service() {
                         val now = SystemClock.elapsedRealtime()
                         if (now - lastDetectionAt >= 250L) {
                             lastDetectionAt = now
-                            latestDetection = detectTable(image)
+                            latestScan = detectTable(image)
                         }
-                        overlayView?.updateFrame(frameCount, latestDetection)
+                        overlayView?.updateFrame(frameCount, latestScan)
                         if (frameCount == 1L || frameCount % 120L == 0L) {
-                            Log.d(TAG, "Captured frame=$frameCount size=${image.width}x${image.height} tableDetected=${latestDetection != null}")
+                            Log.d(TAG, "Captured frame=$frameCount size=${image.width}x${image.height} scan=${latestScan?.reason} green=${latestScan?.greenPercent}")
                         }
                     }
                 } catch (error: Exception) {
@@ -201,7 +201,7 @@ class CaptureService : Service() {
             captureWidth = newWidth
             captureHeight = newHeight
             captureDensityDpi = metrics.densityDpi
-            latestDetection = null
+            latestScan = null
             previous?.setOnImageAvailableListener(null, null)
             previous?.close()
             Log.i(TAG, "Resized screen capture for orientation: ${newWidth}x${newHeight}")
@@ -211,8 +211,8 @@ class CaptureService : Service() {
     }
 
     /** Downsample RGBA capture before CPU-based green-felt segmentation. */
-    private fun detectTable(image: Image): TableDetection? {
-        val plane = image.planes.firstOrNull() ?: return null
+    private fun detectTable(image: Image): TableScanDiagnostics {
+        val plane = image.planes.firstOrNull() ?: return TableScanDiagnostics(null,0,0,0f,0,0,0,"NO PLANE")
         val buffer = plane.buffer
         val pixelStride = plane.pixelStride
         val rowStride = plane.rowStride
@@ -233,7 +233,7 @@ class CaptureService : Service() {
                 pixels[y * sampleWidth + x] = (0xff shl 24) or (red shl 16) or (green shl 8) or blue
             }
         }
-        return TableGeometryDetector.detect(sampleWidth, sampleHeight, pixels)
+        return TableGeometryDetector.diagnose(sampleWidth, sampleHeight, pixels)
     }
 
     private fun showOverlay() {
