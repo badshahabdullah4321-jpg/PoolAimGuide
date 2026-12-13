@@ -15,7 +15,7 @@ class CaptureOverlayView(context: Context) : View(context) {
         color = 0xFF42E879.toInt(); style = Paint.Style.STROKE; strokeWidth = 3f * density
     }
     private val corner = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFD166.toInt() }
-    private val badge = RectF(10f * density, 30f * density, 350f * density, 120f * density)
+    private val badge = RectF(10f * density, 30f * density, 350f * density, 158f * density)
     @Volatile private var frames = 0L
     @Volatile private var scan: TableScanDiagnostics? = null
 
@@ -45,5 +45,8 @@ class CaptureOverlayView(context: Context) : View(context) {
         val stats = if (s == null) "Edge scan pending"
             else String.format(Locale.US, "Edge detail %.1f%%  RGB %d/%d/%d", s.edgePercent, s.meanRed, s.meanGreen, s.meanBlue)
         canvas.drawText(stats, 18f * density, 106f * density, txt)
+        val bounds = if (d == null) "BOX --" else String.format(Locale.US, "BOX L%.0f T%.0f R%.0f B%.0f%%", d.left * 100f, d.top * 100f, d.right * 100f, d.bottom * 100f)
+        canvas.drawText(bounds, 18f * density, 125f * density, txt)
+        canvas.drawText("Overlay ${width}x${height}", 18f * density, 144f * density, txt)
     }
 }
