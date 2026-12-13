@@ -12,7 +12,7 @@ import android.view.Gravity
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.Toast
+import com.poolguide.app.capture.CaptureService
 
 class MainActivity : Activity() {
     private lateinit var status: TextView
@@ -98,14 +98,6 @@ class MainActivity : Activity() {
             } else {
                 status.text = "SCREEN CAPTURE NOT APPROVED\n\nTap Start screen capture + overlay to try again."
             }
-        }
-    }
-
-    override fun onResume() {
-        super.onResume()
-        if (waitingForOverlayPermission && Settings.canDrawOverlays(this)) {
-            waitingForOverlayPermission = false
-            requestScreenCapture()
         }
     }
 
