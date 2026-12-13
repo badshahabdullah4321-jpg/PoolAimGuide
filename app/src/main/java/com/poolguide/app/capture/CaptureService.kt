@@ -343,23 +343,37 @@ class CaptureService : Service() {
         val v=overlayView?:return
         val w=(v.width.takeIf{it>0}?:captureWidth.takeIf{it>0}?:resources.displayMetrics.widthPixels).toFloat()
         val h=(v.height.takeIf{it>0}?:captureHeight.takeIf{it>0}?:resources.displayMetrics.heightPixels).toFloat()
-        val dx=dxPx/w;val dy=dyPx/h
+        val dx=dxPx/w
+        val dy=dyPx/h
         when(i){
-            0->{calibrationBounds.left=(calibrationBounds.left+dx).coerceIn(0f,calibrationBounds.right-.08f);calibrationBounds.top=(calibrationBounds.top+dy).coerceIn(0f,calibrationBounds.bottom-.08f)}
-            1->{calibrationBounds.right=(calibrationBounds.right+dx).coerceIn(calibrationBounds.left+.08f,1f);calibrationBounds.top=(calibrationBounds.top+dy).coerceIn(0f,calibrationBounds.bottom-.08f)}
-            2->{calibrationBounds.left=(calibrationBounds.left+dx).coerceIn(0f,calibrationBounds.right-.08f);calibrationBounds.bottom=(calibrationBounds.bottom+dy).coerceIn(calibrationBounds.top+.08f,1f)}
-            3->{calibrationBounds.right=(calibrationBounds.right+dx).coerceIn(calibrationBounds.left+.08f,1f);calibrationBounds.bottom=(calibrationBounds.bottom+dy).coerceIn(calibrationBounds.top+.08f,1f)}
+            0->{
+                calibrationBounds.left=(calibrationBounds.left+dx).coerceIn(0f,calibrationBounds.right-.08f)
+                calibrationBounds.top=(calibrationBounds.top+dy).coerceIn(0f,calibrationBounds.bottom-.08f)
+            }
+            1->{
+                calibrationBounds.right=(calibrationBounds.right+dx).coerceIn(calibrationBounds.left+.08f,1f)
+                calibrationBounds.top=(calibrationBounds.top+dy).coerceIn(0f,calibrationBounds.bottom-.08f)
+            }
+            2->{
+                calibrationBounds.left=(calibrationBounds.left+dx).coerceIn(0f,calibrationBounds.right-.08f)
+                calibrationBounds.bottom=(calibrationBounds.bottom+dy).coerceIn(calibrationBounds.top+.08f,1f)
+            }
+            3->{
+                calibrationBounds.right=(calibrationBounds.right+dx).coerceIn(calibrationBounds.left+.08f,1f)
+                calibrationBounds.bottom=(calibrationBounds.bottom+dy).coerceIn(calibrationBounds.top+.08f,1f)
+            }
+            4->{
+                val maxLeft=1f-calibrationBounds.width()
+                val maxTop=1f-calibrationBounds.height()
+                val left=(calibrationBounds.left+dx).coerceIn(0f,maxLeft)
+                val top=(calibrationBounds.top+dy).coerceIn(0f,maxTop)
+                val width=calibrationBounds.width()
+                val height=calibrationBounds.height()
+                calibrationBounds.set(left,top,left+width,top+height)
+            }
         }
-        4->{
-            val minLeft=0f; val minTop=0f
-            val maxLeft=1f-(calibrationBounds.right-calibrationBounds.left)
-            val maxTop=1f-(calibrationBounds.bottom-calibrationBounds.top)
-            val left=(calibrationBounds.left+dx).coerceIn(minLeft,maxLeft)
-            val top=(calibrationBounds.top+dy).coerceIn(minTop,maxTop)
-            val width=calibrationBounds.width(); val height=calibrationBounds.height()
-            calibrationBounds.set(left,top,left+width,top+height)
-        }
-        };v.setBounds(calibrationBounds);positionCalibrationHandles()
+        v.setBounds(calibrationBounds)
+        positionCalibrationHandles()
     }
     private inner class FrameHandleView(private val corner:Int):View(this@CaptureService){
         private val p=Paint(3).apply{color=0xFFFFD400.toInt();style=Paint.Style.FILL}
