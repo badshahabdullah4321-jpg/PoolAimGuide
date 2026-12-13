@@ -32,6 +32,12 @@ class CaptureOverlayView(
     private val screenOrigin = IntArray(2)
     @Volatile private var frames = 0L
     @Volatile private var scan: TableScanDiagnostics? = null
+    @Volatile private var touchStatus: String = "Touch a yellow handle to move/resize"
+
+    fun setTouchStatus(value: String) {
+        touchStatus = value
+        postInvalidateOnAnimation()
+    }
 
     fun setBounds(r: RectF) {
         bounds.set(r)
@@ -63,8 +69,14 @@ class CaptureOverlayView(
         listOf(l to t, r to t, l to b, r to b).forEach { (x, y) ->
             c.drawCircle(x, y, dragRadius, dragPaint)
             c.drawCircle(x, y, dragRadius, dragOutline)
-            c.drawText("DRAG", x, y + dragText.textSize * .35f, dragText)
+            c.drawText("SIZE", x, y + dragText.textSize * .35f, dragText)
         }
+        // The fifth, centre touch window translates the entire rectangle.
+        val cx = (l + r) * .5f
+        val cy = (t + b) * .5f
+        c.drawCircle(cx, cy, dragRadius, dragPaint)
+        c.drawCircle(cx, cy, dragRadius, dragOutline)
+        c.drawText("MOVE", cx, cy + dragText.textSize * .35f, dragText)
 
         val sx = screenOrigin[0].toFloat()
         val sy = screenOrigin[1].toFloat()
@@ -75,7 +87,7 @@ class CaptureOverlayView(
         val frameW = right - left
         val frameH = bottom - top
 
-        c.drawRoundRect(RectF(10f*d, 18f*d, 370f*d, 226f*d), 8f*d, 8f*d, panel)
+        c.drawRoundRect(RectF(10f*d, 18f*d, 390f*d, 250f*d), 8f*d, 8f*d, panel)
         c.drawText("LIVE FRAME ADJUSTMENT", 18f*d, 39f*d, text)
         c.drawText("Screen/capture: ${captureWidth} x ${captureHeight} px", 18f*d, 61f*d, text)
         c.drawText("Overlay: ${width} x ${height} px  origin: ${screenOrigin[0]},${screenOrigin[1]}", 18f*d, 82f*d, text)
@@ -88,5 +100,6 @@ class CaptureOverlayView(
         val line = if (s == null) "Adjust until the green frame fits the table inside" else
             String.format(Locale.US, "%s • edge %.1f%%", s.reason, s.edgePercent)
         c.drawText(line, 18f*d, 217f*d, text)
+        c.drawText(touchStatus, 18f*d, 240f*d, text)
     }
 }
