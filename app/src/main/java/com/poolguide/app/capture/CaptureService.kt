@@ -1,5 +1,6 @@
 package com.poolguide.app.capture
 import android.app.*
+import android.content.pm.ServiceInfo
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -30,7 +31,7 @@ class CaptureService : Service() {
  private var lastFrameAt=0L
  override fun onCreate(){ super.onCreate(); thread.start(); handler=Handler(thread.looper); createNotificationChannel() }
  override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int {
-  startForeground(NOTIFICATION_ID,notification())
+  if (Build.VERSION.SDK_INT >= 29) {\n   startForeground(NOTIFICATION_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)\n  } else {\n   startForeground(NOTIFICATION_ID, notification())\n  }
   val code=intent?.getIntExtra(EXTRA_RESULT_CODE,Activity.RESULT_CANCELED) ?: Activity.RESULT_CANCELED
   @Suppress("DEPRECATION")
   val data=intent?.getParcelableExtra<Intent>(EXTRA_RESULT_DATA)
