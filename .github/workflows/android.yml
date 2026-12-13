@@ -1,7 +1,9 @@
-name: Android debug APK
+name: PoolAimGuide Step 1 Android build
 on:
   push:
-    branches: [ main ]
+    branches:
+      - main
+      - rebuild/step-1-foundation
   workflow_dispatch:
 permissions:
   contents: write
@@ -22,18 +24,18 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Build and unit-test
+      - name: Clean build and unit tests
         run: gradle --no-daemon clean testDebugUnitTest assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: PoolAimGuide-debug-apk
+          name: PoolAimGuide-step1-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
-      - name: Publish installable test APK
+      - name: Publish Step 1 test APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: test-${{ github.run_number }}
-          name: PoolAimGuide test build ${{ github.run_number }}
+          tag_name: step1-${{ github.run_number }}
+          name: PoolAimGuide Step 1 test build ${{ github.run_number }}
           prerelease: true
           files: app/build/outputs/apk/debug/app-debug.apk
