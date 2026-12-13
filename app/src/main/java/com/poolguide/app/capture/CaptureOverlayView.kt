@@ -25,6 +25,9 @@ class CaptureOverlayView(
         strokeWidth = 3.5f * d
     }
     private val cornerPaint = Paint(3).apply { color = 0xFF20E070.toInt(); style = Paint.Style.FILL }
+    private val dragPaint = Paint(3).apply { color = 0xFFFFD400.toInt(); style = Paint.Style.FILL }
+    private val dragOutline = Paint(3).apply { color = 0xFF111111.toInt(); style = Paint.Style.STROKE; strokeWidth = 3f * d }
+    private val dragText = Paint(3).apply { color = 0xFF111111.toInt(); textSize = 10f * d; textAlign = Paint.Align.CENTER; typeface = android.graphics.Typeface.DEFAULT_BOLD }
     private val bounds = RectF(initial)
     private val screenOrigin = IntArray(2)
     @Volatile private var frames = 0L
@@ -54,6 +57,14 @@ class CaptureOverlayView(
         c.drawCircle(r, t, handle, cornerPaint)
         c.drawCircle(l, b, handle, cornerPaint)
         c.drawCircle(r, b, handle, cornerPaint)
+        // Always render visible yellow drag targets in the outline window itself.
+        // Separate touch windows are positioned over these four visual targets.
+        val dragRadius = 22f * d
+        listOf(l to t, r to t, l to b, r to b).forEach { (x, y) ->
+            c.drawCircle(x, y, dragRadius, dragPaint)
+            c.drawCircle(x, y, dragRadius, dragOutline)
+            c.drawText("DRAG", x, y + dragText.textSize * .35f, dragText)
+        }
 
         val sx = screenOrigin[0].toFloat()
         val sy = screenOrigin[1].toFloat()
