@@ -10,7 +10,7 @@ Experimental Android 8 Ball Pool visual aim-assistant prototype.
 - Conservative cue-ball scoring from a multi-pixel HSV sample; ambiguous cue selection suppresses guides.
 - Guides remain hidden unless table, cue ball, object balls and shot candidates pass the detector.
 - On first activation, waits for a dispersed post-break ball layout and five consecutive stable table frames; after activation it can continue with fewer balls. A sustained return to a menu/no-table screen or a stable new-rack layout resets the match gate for the next game.
-- Direct pocket-path candidates, ghost-ball contact estimates, and simple one-cushion reflected-path candidates.
+- Direct pocket-path candidates, ghost-ball contact estimates, and simple one-cushion reflected-path candidates; the planner caps the overlay at four direct and two bank alternatives to avoid a wall of lines.
 - Basic obstruction checks against detected ball centres.
 - Planner input guards for non-finite coordinates and targets outside the table.
 - JVM regression tests for planner validity, blocked paths, and default result state.
