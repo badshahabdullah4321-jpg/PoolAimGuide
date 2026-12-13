@@ -7,7 +7,7 @@ import android.graphics.RectF
 import android.view.View
 import java.util.Locale
 
-/** Transparent, non-touchable guide. Only the four separate corner handles receive touch input. */
+/** Transparent, non-touchable guide. Only narrow green edge/centre targets receive touch input; all other screen touches pass through. */
 class CaptureOverlayView(
     context: Context,
     initial: RectF,
@@ -63,20 +63,30 @@ class CaptureOverlayView(
         c.drawCircle(r, t, handle, cornerPaint)
         c.drawCircle(l, b, handle, cornerPaint)
         c.drawCircle(r, b, handle, cornerPaint)
-        // Always render visible yellow drag targets in the outline window itself.
-        // Separate touch windows are positioned over these four visual targets.
-        val dragRadius = 22f * d
-        listOf(l to t, r to t, l to b, r to b).forEach { (x, y) ->
-            c.drawCircle(x, y, dragRadius, dragPaint)
-            c.drawCircle(x, y, dragRadius, dragOutline)
-            c.drawText("SIZE", x, y + dragText.textSize * .35f, dragText)
+        // Draw green grab bars directly on the frame edges; matching small
+        // touch windows sit over these bars while the rest of the game stays touchable.
+        val bar = 18f * d
+        val barPaint = Paint(3).apply { color = 0xFF20E070.toInt(); style = Paint.Style.FILL }
+        val barOutline = Paint(3).apply { color = 0xFF07130B.toInt(); style = Paint.Style.STROKE; strokeWidth = 2f*d }
+        val labelPaint = Paint(3).apply { color = 0xFF07130B.toInt(); textSize = 10f*d; textAlign = Paint.Align.CENTER; typeface = android.graphics.Typeface.DEFAULT_BOLD }
+        val edgeBars = listOf(
+            RectF((l+r)/2f-58f*d, t-bar, (l+r)/2f+58f*d, t+bar),
+            RectF(r-bar, (t+b)/2f-58f*d, r+bar, (t+b)/2f+58f*d),
+            RectF((l+r)/2f-58f*d, b-bar, (l+r)/2f+58f*d, b+bar),
+            RectF(l-bar, (t+b)/2f-58f*d, l+bar, (t+b)/2f+58f*d)
+        )
+        val names = listOf("TOP", "RIGHT", "BOTTOM", "LEFT")
+        edgeBars.forEachIndexed { index, rect ->
+            c.drawRoundRect(rect, 8f*d, 8f*d, barPaint)
+            c.drawRoundRect(rect, 8f*d, 8f*d, barOutline)
+            c.drawText(names[index], rect.centerX(), rect.centerY()+labelPaint.textSize*.35f, labelPaint)
         }
-        // The fifth, centre touch window translates the entire rectangle.
-        val cx = (l + r) * .5f
-        val cy = (t + b) * .5f
-        c.drawCircle(cx, cy, dragRadius, dragPaint)
-        c.drawCircle(cx, cy, dragRadius, dragOutline)
-        c.drawText("MOVE", cx, cy + dragText.textSize * .35f, dragText)
+        val centerX=(l+r)/2f
+        val centerY=(t+b)/2f
+        val moveRect=RectF(centerX-38f*d,centerY-38f*d,centerX+38f*d,centerY+38f*d)
+        c.drawRoundRect(moveRect,12f*d,12f*d,barPaint)
+        c.drawRoundRect(moveRect,12f*d,12f*d,barOutline)
+        c.drawText("MOVE",centerX,centerY+labelPaint.textSize*.35f,labelPaint)
 
         val sx = screenOrigin[0].toFloat()
         val sy = screenOrigin[1].toFloat()
@@ -95,7 +105,7 @@ class CaptureOverlayView(
         c.drawText("LEFT: $left   TOP: $top", 18f*d, 130f*d, text)
         c.drawText("RIGHT: $right   BOTTOM: $bottom", 18f*d, 152f*d, text)
         c.drawText("FRAME SIZE: ${frameW} x ${frameH} px", 18f*d, 174f*d, text)
-        c.drawText("Frames: $frames • Drag yellow corner handles", 18f*d, 196f*d, text)
+        c.drawText("Frames: $frames • Drag GREEN edge bars (TOP/RIGHT/BOTTOM/LEFT); centre = MOVE", 18f*d, 196f*d, text)
         val s = scan
         val line = if (s == null) "Adjust until the green frame fits the table inside" else
             String.format(Locale.US, "%s • edge %.1f%%", s.reason, s.edgePercent)
