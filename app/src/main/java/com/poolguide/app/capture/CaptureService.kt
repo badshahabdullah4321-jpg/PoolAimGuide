@@ -304,7 +304,7 @@ class CaptureService : Service() {
         val type=if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.O) LayoutParams.TYPE_APPLICATION_OVERLAY else {
             @Suppress("DEPRECATION") LayoutParams.TYPE_PHONE
         }
-        repeat(4){i->
+        repeat(5){i->
             val v=FrameHandleView(i)
             val size=(68f*resources.displayMetrics.density).toInt()
             val flags=LayoutParams.FLAG_NOT_FOCUSABLE or
@@ -331,11 +331,11 @@ class CaptureService : Service() {
         v.getLocationOnScreen(location)
         val w=v.width.takeIf{it>0}?:captureWidth.takeIf{it>0}?:resources.displayMetrics.widthPixels
         val h=v.height.takeIf{it>0}?:captureHeight.takeIf{it>0}?:resources.displayMetrics.heightPixels
-        val xs=intArrayOf(location[0]+(calibrationBounds.left*w).toInt(),location[0]+(calibrationBounds.right*w).toInt(),location[0]+(calibrationBounds.left*w).toInt(),location[0]+(calibrationBounds.right*w).toInt())
-        val ys=intArrayOf(location[1]+(calibrationBounds.top*h).toInt(),location[1]+(calibrationBounds.top*h).toInt(),location[1]+(calibrationBounds.bottom*h).toInt(),location[1]+(calibrationBounds.bottom*h).toInt())
+        val xs=intArrayOf(location[0]+(calibrationBounds.left*w).toInt(),location[0]+(calibrationBounds.right*w).toInt(),location[0]+(calibrationBounds.left*w).toInt(),location[0]+(calibrationBounds.right*w).toInt(),location[0]+((calibrationBounds.left+calibrationBounds.right)*.5f*w).toInt())
+        val ys=intArrayOf(location[1]+(calibrationBounds.top*h).toInt(),location[1]+(calibrationBounds.top*h).toInt(),location[1]+(calibrationBounds.bottom*h).toInt(),location[1]+(calibrationBounds.bottom*h).toInt(),location[1]+((calibrationBounds.top+calibrationBounds.bottom)*.5f*h).toInt())
         val size=(76f*resources.displayMetrics.density).toInt()
         handleViews.forEachIndexed{i,handle->val lp=handle.layoutParams as? LayoutParams?:return@forEachIndexed
-            lp.x=(xs[i]-size/2).coerceIn(0,(w-size).coerceAtLeast(0));lp.y=(ys[i]-size/2).coerceIn(0,(h-size).coerceAtLeast(0))
+            lp.x=xs[i]-location[0]-size/2;lp.y=ys[i]-location[1]-size/2
             try{wm.updateViewLayout(handle,lp)}catch(e:Exception){Log.w(TAG,"Handle update failed",e)}
         }
     }
@@ -349,6 +349,16 @@ class CaptureService : Service() {
             1->{calibrationBounds.right=(calibrationBounds.right+dx).coerceIn(calibrationBounds.left+.08f,1f);calibrationBounds.top=(calibrationBounds.top+dy).coerceIn(0f,calibrationBounds.bottom-.08f)}
             2->{calibrationBounds.left=(calibrationBounds.left+dx).coerceIn(0f,calibrationBounds.right-.08f);calibrationBounds.bottom=(calibrationBounds.bottom+dy).coerceIn(calibrationBounds.top+.08f,1f)}
             3->{calibrationBounds.right=(calibrationBounds.right+dx).coerceIn(calibrationBounds.left+.08f,1f);calibrationBounds.bottom=(calibrationBounds.bottom+dy).coerceIn(calibrationBounds.top+.08f,1f)}
+        }
+        4->{
+            val minLeft=0f; val minTop=0f
+            val maxLeft=1f-(calibrationBounds.right-calibrationBounds.left)
+            val maxTop=1f-(calibrationBounds.bottom-calibrationBounds.top)
+            val left=(calibrationBounds.left+dx).coerceIn(minLeft,maxLeft)
+            val top=(calibrationBounds.top+dy).coerceIn(minTop,maxTop)
+            val width=calibrationBounds.width(); val height=calibrationBounds.height()
+            calibrationBounds.set(left,top,left+width,top+height)
+        }
         };v.setBounds(calibrationBounds);positionCalibrationHandles()
     }
     private inner class FrameHandleView(private val corner:Int):View(this@CaptureService){
@@ -364,9 +374,10 @@ class CaptureService : Service() {
             c.drawText("DRAG",x,y+t.textSize*.35f,t)
         }
         override fun onTouchEvent(e:MotionEvent):Boolean{when(e.actionMasked){
-            MotionEvent.ACTION_DOWN->{x0=e.rawX;y0=e.rawY;return true}
+            MotionEvent.ACTION_DOWN->{x0=e.rawX;y0=e.rawY;Log.d(TAG,"Handle $corner DOWN raw=${e.rawX},${e.rawY}");return true}
             MotionEvent.ACTION_MOVE->{val dx=e.rawX-x0;val dy=e.rawY-y0;x0=e.rawX;y0=e.rawY;updateCorner(corner,dx,dy);return true}
-            MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL->return true
+            MotionEvent.ACTION_UP->{performClick();Log.d(TAG,"Handle $corner UP");return true}
+            MotionEvent.ACTION_CANCEL->return true
         };return true}
     }
     private fun beginManualCalibration(){
@@ -376,7 +387,7 @@ class CaptureService : Service() {
             return
         }
         addCalibrationHandles()
-        Toast.makeText(this,"4 YELLOW DRAG handles are active at the green frame corners.",Toast.LENGTH_LONG).show()
+        Toast.makeText(this,"4 corner handles resize the frame; CENTRE handle moves the whole frame.",Toast.LENGTH_LONG).show()
     }
     private fun resetCalibration(){
         calibrationBounds.set(.10f,.20f,.90f,.80f)
