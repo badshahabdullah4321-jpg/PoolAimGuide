@@ -117,6 +117,7 @@ class CaptureService:Service(){
         if(current==null){
             framesWithoutTable++
             framesWithoutUsableBalls=0
+            framesInRackLayout=0
             // A sustained return to menus/loading screens ends the prior match
             // session, so the next rack must pass the post-break gate again.
             if(framesWithoutTable>=20) {
