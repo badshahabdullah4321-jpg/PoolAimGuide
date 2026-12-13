@@ -39,7 +39,7 @@ class CaptureService:Service(){
     private var lastFrameAt=0L
     private var lastStableTable:android.graphics.RectF?=null
     private var stableFrameCount=0
-    private var gameSessionStarted=false
+    private var gameSessionStarted=false\n    private var previousGuides:GuideResult?=null
 
     override fun onCreate(){super.onCreate();thread.start();handler=Handler(thread.looper);createNotificationChannel()}
     override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int{
@@ -78,10 +78,10 @@ class CaptureService:Service(){
                 val frameWidth=image.width;val frameHeight=image.height
                 val scale=if(frameWidth>960)960f/frameWidth else 1f
                 working=if(scale<1f)Bitmap.createScaledBitmap(bitmap,960,(frameHeight*scale).toInt().coerceAtLeast(1),true) else bitmap
-                val detected=TableVision.analyze(working)
+                val detected=TableVision.analyze(working, gameSessionStarted)
                 val scaled=if(scale<1f)scaleResult(detected,1f/scale) else detected
                 val ready=updateStability(scaled,frameWidth,frameHeight)
-                val visible=if(ready) scaled else GuideResult(
+                val smoothed=if(ready) smoothGuides(scaled) else scaled\n                val visible=if(ready) smoothed else GuideResult(
                     detectedBalls=scaled.detectedBalls,
                     message=if(scaled.guidesReady)"Locking table position…" else scaled.message,
                     guidesReady=false
@@ -130,7 +130,7 @@ class CaptureService:Service(){
         val tx=w*0.018f;val ty=h*0.018f
         return abs(a.left-b.left)<=tx&&abs(a.right-b.right)<=tx&&abs(a.top-b.top)<=ty&&abs(a.bottom-b.bottom)<=ty
     }
-    private fun resetStability(){lastStableTable=null;stableFrameCount=0}
+    private fun resetStability(){lastStableTable=null;stableFrameCount=0;previousGuides=null}\n\n    // Small frame-to-frame detector noise is damped, while large changes remain responsive.\n    private fun smoothGuides(current:GuideResult):GuideResult{\n        val previous=previousGuides\n        if(previous==null||!previous.guidesReady||previous.lines.size!=current.lines.size){previousGuides=current;return current}\n        val lines=current.lines.indices.map{i->\n            val a=previous.lines[i];val b=current.lines[i];val oldWeight=0.38f;val newWeight=1f-oldWeight\n            b.copy(x1=a.x1*oldWeight+b.x1*newWeight,y1=a.y1*oldWeight+b.y1*newWeight,\n                x2=a.x2*oldWeight+b.x2*newWeight,y2=a.y2*oldWeight+b.y2*newWeight)\n        }\n        val table=if(previous.table!=null&&current.table!=null) android.graphics.RectF(\n            previous.table.left*0.38f+current.table.left*0.62f,previous.table.top*0.38f+current.table.top*0.62f,\n            previous.table.right*0.38f+current.table.right*0.62f,previous.table.bottom*0.38f+current.table.bottom*0.62f) else current.table\n        return current.copy(lines=lines,table=table).also{previousGuides=it}\n    }
     private fun scaleResult(result:GuideResult,factor:Float):GuideResult{
         val table=result.table?.let{android.graphics.RectF(it.left*factor,it.top*factor,it.right*factor,it.bottom*factor)}
         val lines=result.lines.map{it.copy(x1=it.x1*factor,y1=it.y1*factor,x2=it.x2*factor,y2=it.y2*factor)}
@@ -155,7 +155,7 @@ class CaptureService:Service(){
             .setSmallIcon(android.R.drawable.ic_menu_compass).setOngoing(true).build()
     }
     override fun onDestroy(){
-        try{virtualDisplay?.release()}catch(_:Exception){}
+        previousGuides=null\n        try{virtualDisplay?.release()}catch(_:Exception){}
         try{reader?.close()}catch(_:Exception){}
         try{projection?.stop()}catch(_:Exception){}
         try{overlay?.let{windowManager?.removeView(it)}}catch(_:Exception){}
