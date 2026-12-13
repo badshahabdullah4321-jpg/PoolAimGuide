@@ -2,6 +2,7 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
+
 android {
     namespace = "com.poolguide.app"
     compileSdk = 35
@@ -9,8 +10,9 @@ android {
         applicationId = "com.poolguide.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.3.0-step1"
+        versionCode = 4
+        versionName = "0.4.0-step2"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -18,6 +20,7 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
 }
+
 dependencies {
     testImplementation("junit:junit:4.13.2")
 }
