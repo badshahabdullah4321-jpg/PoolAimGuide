@@ -45,12 +45,15 @@ class CaptureService : Service() {
     private var captureHeight = 0
     private var captureDensityDpi = 0
     private var overlayParams: LayoutParams? = null
-    private var isCalibrating = false
+    private val handleViews = mutableListOf<FrameHandleView>()
+    private var calibrationBounds = RectF(.10f, .20f, .90f, .80f)
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_CALIBRATE) { beginManualCalibration(); return START_NOT_STICKY }
+        if (intent?.action == ACTION_SAVE_CALIBRATION) { saveCalibration(); return START_NOT_STICKY }
+        if (intent?.action == ACTION_RESET_CALIBRATION) { resetCalibration(); return START_NOT_STICKY }
         if (intent?.action == ACTION_STOP) {
             stopCapture()
             return START_NOT_STICKY
@@ -380,6 +383,8 @@ class CaptureService : Service() {
         const val ACTION_START = "com.poolguide.app.action.START_CAPTURE"
         const val ACTION_STOP = "com.poolguide.app.action.STOP_CAPTURE"
         const val ACTION_CALIBRATE = "com.poolguide.app.action.CALIBRATE"
+        const val ACTION_SAVE_CALIBRATION = "com.poolguide.app.action.SAVE_CALIBRATION"
+        const val ACTION_RESET_CALIBRATION = "com.poolguide.app.action.RESET_CALIBRATION"
         private const val PREFS = "poolaim_manual_calibration"
         private const val KEY_SAVED = "saved"
         const val EXTRA_RESULT_CODE = "projection_result_code"
