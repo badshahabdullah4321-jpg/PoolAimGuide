@@ -377,8 +377,9 @@ class CaptureService : Service() {
                 calibrationBounds.set(left,top,left+width,top+height)
             }
         }
+        // Do not move touch windows while Android is dispatching this pointer stream.
+        // Repositioning the active window during ACTION_MOVE can cancel or strand the drag.
         v.setBounds(calibrationBounds)
-        positionCalibrationHandles()
     }
     private inner class FrameHandleView(private val corner:Int):View(this@CaptureService){
         private val p=Paint(3).apply{color=0xFFFFD400.toInt();style=Paint.Style.FILL}
@@ -407,9 +408,14 @@ class CaptureService : Service() {
             }
             MotionEvent.ACTION_UP->{
                 overlayView?.setTouchStatus("DRAG COMPLETE: handle $corner")
+                positionCalibrationHandles()
                 performClick();Log.d(TAG,"Handle $corner UP");return true
             }
-            MotionEvent.ACTION_CANCEL->return true
+            MotionEvent.ACTION_CANCEL->{
+                positionCalibrationHandles()
+                overlayView?.setTouchStatus("DRAG CANCELLED: handle $corner")
+                return true
+            }
         };return true}
     }
     private fun beginManualCalibration(){
