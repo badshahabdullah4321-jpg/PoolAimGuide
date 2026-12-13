@@ -1,28 +1,23 @@
-# PoolAimGuide
+# PoolAimGuide — Step 1 Foundation
 
-Experimental Android 8 Ball Pool visual aim-assistant prototype.
+A deliberately minimal app-startup baseline for rebuilding PoolAimGuide step by step.
 
-## Implemented in the latest test build
-- User-approved Android screen capture using MediaProjection.
-- Non-touchable transparent overlay mapped from the actual captured frame dimensions.
-- Conservative green-felt table-region proposal with rectangular/aspect/fill checks.
-- Hough-circle ball candidates and conservative cue-ball scoring from a multi-pixel HSV patch.
-- Guides remain hidden unless table, cue ball, object balls and shot candidates pass the detector.
-- On first activation, waits for at least six ball candidates and five consecutive stable table frames before showing guides; after activation it can continue with fewer balls.
-- Direct pocket-path candidates, ghost-ball contact estimates, and simple one-cushion reflected-path candidates.
-- Basic obstruction checks against detected ball centres.
+## Step 1 scope
+- Application ID: `com.poolguide.app`
+- Kotlin Android application; minSdk 24, targetSdk 35, compileSdk 35
+- Java/Kotlin JVM target 17
+- Launcher activity starts without requesting permissions
+- Basic UI interaction check and reset button
+- No MediaProjection, overlay permission, screen capture, vision processing, or aiming guides are enabled in Step 1
 
-## Known limitations — not a validated final product
-- Table detection is still a green-felt heuristic and uses a bounding rectangle, not calibrated four-rail and six-pocket detection.
-- Ball candidates come from Hough circles; false positives and missed balls remain possible.
-- Cue-ball colour scoring can reject a real cue ball or confuse it with a white stripe/highlight.
-- Pocket locations are estimated from table bounds, not individually detected.
-- Ball positions are not persistently tracked or motion-predicted across frames; only table-region stability is checked.
-- Collision, spin, speed, throw, cushion elasticity, and multi-rail physics are simplified; lines are estimates, not guaranteed shot predictions.
-- The six-ball startup gate can delay or prevent activation if the detector cannot see enough balls.
-- No test has been performed on the user's actual Android device/gameplay. Frame rate, overlay alignment, capture recursion, and game compatibility remain unverified.
+## User test
+1. Install the Step 1 debug APK.
+2. Open PoolAimGuide and confirm **STEP 1 READY**.
+3. Tap **Run basic UI check** and confirm **STEP 1 UI CHECK PASSED** appears.
+4. Tap **Reset check** and confirm **STEP 1 READY** returns.
+5. Report whether installation, launch, and both buttons work. If anything fails, send the exact error or a screenshot.
 
-Do not rely on the guides as guaranteed shot outcomes. The app does not automate aiming, taps, or shots.
+## Automated checks
+GitHub Actions runs clean unit tests and a debug APK build. Passing CI confirms compilation and unit tests only; it does not prove device installation or gameplay behavior.
 
-## Build
-GitHub Actions runs `gradle clean testDebugUnitTest assembleDebug` and publishes a debug APK prerelease.
+Do not add screen capture, table detection, ball detection, or overlay until the user confirms Step 1 works on-device.
