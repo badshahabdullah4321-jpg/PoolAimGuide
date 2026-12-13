@@ -175,7 +175,7 @@ class CaptureService : Service() {
                         val now = SystemClock.elapsedRealtime()
                         if (now - lastDetectionAt >= 250L) {
                             lastDetectionAt = now
-                            latestScan = detectTable(image)
+                            latestScan = null // Screen-dimension measurement phase; table detection starts after dimensions are verified.
                         }
                         overlayView?.updateFrame(frameCount, latestScan)
                         if (frameCount == 1L || frameCount % 120L == 0L) {
@@ -284,7 +284,7 @@ class CaptureService : Service() {
         // This full-screen layer never receives touch events.
         val p=LayoutParams(-1,-1,type,LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_NOT_TOUCHABLE or LayoutParams.FLAG_LAYOUT_IN_SCREEN,PixelFormat.TRANSLUCENT).apply{gravity=Gravity.TOP or Gravity.START}
         overlayParams=p;overlayView=CaptureOverlayView(this,calibrationBounds,captureWidth,captureHeight,captureDensityDpi,resources.configuration.orientation);windowManager?.addView(overlayView,p)
-        if(!saved)addCalibrationHandles()
+        // Phase 1 only: measure the complete screen before any manual table frame is enabled.
     }
 
     private fun addCalibrationHandles(){
