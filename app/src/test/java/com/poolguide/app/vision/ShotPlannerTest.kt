@@ -72,6 +72,20 @@ class ShotPlannerTest {
         })
     }
 
+    @Test fun plannerCapsDisplayedAlternatives() {
+        val cue = ShotPoint(15.0, 30.0)
+        val targets = listOf(
+            ShotPoint(30.0, 30.0), ShotPoint(35.0, 10.0), ShotPoint(35.0, 50.0),
+            ShotPoint(50.0, 15.0), ShotPoint(50.0, 45.0), ShotPoint(65.0, 25.0),
+            ShotPoint(65.0, 35.0), ShotPoint(80.0, 15.0), ShotPoint(80.0, 45.0)
+        )
+        val lines = ShotPlanner.plan(
+            cue, targets, listOf(cue) + targets,
+            0.0, 0.0, 100.0, 60.0, 2.0, intArrayOf(1, 2, 3, 4)
+        )
+        assertTrue("Overlay should not become a wall of lines", lines.size <= 18)
+    }
+
     private fun distanceToSegment(p: ShotPoint, a: ShotPoint, b: ShotPoint): Double {
         val dx = b.x - a.x
         val dy = b.y - a.y
