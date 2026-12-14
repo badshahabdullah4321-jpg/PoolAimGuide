@@ -61,11 +61,12 @@ object PoolGameRules {
             else -> shot.firstContact == BallKind.EIGHT
         }
         if (shot.eightPocketed || BallKind.EIGHT in shot.pocketed) {
-            if (shot.calledPocketMatched == null) {
+            val cleared = assigned != null && ownRemaining == 0
+            if (cleared && !shot.cueScratch && shot.firstContact == BallKind.EIGHT &&
+                shot.calledPocketMatched == null) {
                 return RuleDecision(RuleResult.NEEDS_CALL, state, "Called pocket is unknown; cannot decide the 8-ball result.")
             }
-            val cleared = assigned != null && ownRemaining == 0
-            val won = cleared && shot.calledPocketMatched && !shot.cueScratch &&
+            val won = cleared && shot.calledPocketMatched == true && !shot.cueScratch &&
                 (shot.firstContact == BallKind.EIGHT)
             val next = state.copy(gameOver = true)
             return RuleDecision(
