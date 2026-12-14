@@ -155,6 +155,10 @@ object AimPlanner {
         val ambiguousGroupBall = playerGroup != PlayerGroup.OPEN &&
             ordinaryObjects.any { it.kind == BallKind.COLORED }
         if (groupObjects.isEmpty() && ambiguousGroupBall) return null
+        // Never skip the opponent's remaining group and jump to the 8-ball.
+        // The black ball becomes a legal target only when every ordinary
+        // object ball is cleared from the observed table.
+        if (groupObjects.isEmpty() && ordinaryObjects.isNotEmpty()) return null
         val objects = if (groupObjects.isNotEmpty()) groupObjects else eightBallCandidates
         if (objects.isEmpty()) return null
 
