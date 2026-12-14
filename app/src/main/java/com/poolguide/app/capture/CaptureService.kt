@@ -123,10 +123,26 @@ class CaptureService : Service() {
         }
     }
 
-    private fun startCapturePipeline() {
+    /** Normalize OEM metrics to the current logical display orientation before creating MediaProjection. */
+    private fun currentCaptureMetrics(): DisplayMetrics {
         val metrics = DisplayMetrics()
         @Suppress("DEPRECATION")
         (getSystemService(Context.WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(metrics)
+        val isLandscape = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        if (isLandscape && metrics.widthPixels < metrics.heightPixels) {
+            val width = metrics.widthPixels
+            metrics.widthPixels = metrics.heightPixels
+            metrics.heightPixels = width
+        } else if (!isLandscape && metrics.widthPixels > metrics.heightPixels) {
+            val width = metrics.widthPixels
+            metrics.widthPixels = metrics.heightPixels
+            metrics.heightPixels = width
+        }
+        return metrics
+    }
+
+    private fun startCapturePipeline() {
+        val metrics = currentCaptureMetrics()
         val width = metrics.widthPixels
         val height = metrics.heightPixels
         captureWidth = width
@@ -203,9 +219,7 @@ class CaptureService : Service() {
     /** MediaProjection keeps its original buffer size unless resized after rotation. */
     private fun resizeCaptureForCurrentOrientation() {
         if (stopping || virtualDisplay == null || captureHandler == null) return
-        val metrics = DisplayMetrics()
-        @Suppress("DEPRECATION")
-        (getSystemService(Context.WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(metrics)
+        val metrics = currentCaptureMetrics()
         val newWidth = metrics.widthPixels
         val newHeight = metrics.heightPixels
         if (newWidth == captureWidth && newHeight == captureHeight) return
