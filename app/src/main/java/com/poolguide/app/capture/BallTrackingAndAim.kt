@@ -56,7 +56,11 @@ class BallTracker(
                     candidate.centerX - track.ball.centerX,
                     candidate.centerY - track.ball.centerY
                 )
-                if (distance < maxDistance) matches += Match(trackIndex, detectionIndex, distance)
+                if (distance < maxDistance) {
+                    val classPenalty = if (track.ball.kind == candidate.kind ||
+                        track.ball.kind == BallKind.UNKNOWN || candidate.kind == BallKind.UNKNOWN) 0f else 0.012f
+                    matches += Match(trackIndex, detectionIndex, distance + classPenalty)
+                }
             }
         }
         val usedTracks = mutableSetOf<Int>()
