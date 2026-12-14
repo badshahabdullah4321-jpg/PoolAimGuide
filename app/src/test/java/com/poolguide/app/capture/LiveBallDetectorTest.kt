@@ -26,7 +26,8 @@ class LiveBallDetectorTest {
             val dy = y - 30
             if (dx * dx + dy * dy <= 9) pixels[y * 80 + x] = 0xffeeeeee.toInt()
         }
-        pixels[30 * 80 + 40] = 0xff171717.toInt()
+        pixels[29 * 80 + 40] = 0xff171717.toInt()
+        pixels[31 * 80 + 40] = 0xff171717.toInt()
         val detections = LiveBallDetector.detect(80, 60, pixels)
         assertEquals("Unexpected detections: $detections", 1, detections.size)
         val detected = detections.single()
@@ -104,7 +105,8 @@ class LiveBallDetectorTest {
             val dy = y - 30
             if (dx * dx + dy * dy <= 9) pixels[y * w + x] = 0xffeeeeee.toInt()
         }
-        pixels[30 * w + 40] = 0xff171717.toInt()
+        pixels[29 * w + 40] = 0xff171717.toInt()
+        pixels[31 * w + 40] = 0xff171717.toInt()
 
         val result = LiveBallDetector.detect(w, h, pixels)
         assertEquals(1, result.size)
@@ -170,6 +172,54 @@ class LiveBallDetectorTest {
                 }
             )
         }
+    }
+
+    @Test fun doesNotPromoteDarkBallWithOnlyOneNumberMarkStrokeToEight() {
+        val pixels = ballImage(0xff171717.toInt())
+        for (y in 27..33) for (x in 37..43) {
+            val dx = x - 40
+            val dy = y - 30
+            if (dx * dx + dy * dy <= 9) pixels[y * 80 + x] = 0xffeeeeee.toInt()
+        }
+        pixels[29 * 80 + 40] = 0xff171717.toInt()
+        val detections = LiveBallDetector.detect(80, 60, pixels)
+        assertEquals(1, detections.size)
+        assertEquals(BallKind.DARK, detections.single().kind)
+    }
+
+    @Test fun cueBallWithSmallGreyLogoIsStillCue() {
+        val pixels = ballImage(0xffeeeeee.toInt())
+        pixels[30 * 80 + 40] = 0xff555555.toInt()
+        pixels[29 * 80 + 40] = 0xff777777.toInt()
+        val detections = LiveBallDetector.detect(80, 60, pixels)
+        assertEquals(1, detections.size)
+        assertEquals(BallKind.CUE, detections.single().kind)
+    }
+
+    @Test fun whiteStripeAcrossRedBallIsNotCue() {
+        val pixels = ballImage(0xffd02030.toInt())
+        for (y in 27..33) for (x in 32..48) {
+            val dx = x - 40
+            val dy = y - 30
+            if (dx * dx + dy * dy <= 64) pixels[y * 80 + x] = 0xffeeeeee.toInt()
+        }
+        val detections = LiveBallDetector.detect(80, 60, pixels)
+        assertEquals(1, detections.size)
+        assertEquals(BallKind.STRIPED, detections.single().kind)
+    }
+
+    @Test fun dimNeutralWhiteBallCanStillBeClassifiedAsCue() {
+        val w = 80
+        val h = 60
+        val pixels = IntArray(w * h) { 0xff16351f.toInt() }
+        for (y in 22..38) for (x in 32..48) {
+            val dx = x - 40
+            val dy = y - 30
+            if (dx * dx + dy * dy <= 64) pixels[y * w + x] = 0xffb8b8b8.toInt()
+        }
+        val detections = LiveBallDetector.detect(w, h, pixels)
+        assertEquals(1, detections.size)
+        assertEquals(BallKind.CUE, detections.single().kind)
     }
 
     private fun ballImage(color: Int): IntArray {
