@@ -729,7 +729,7 @@ class CaptureService : Service() {
         }
     }
 
-    private fun controlName(index:Int)=when(index){ 0->"TOP";1->"RIGHT";2->"BOTTOM";3->"LEFT";else->"MOVE" }
+    private fun controlName(index:Int)=when(index){ 0->"TOP";1->"RIGHT";2->"BOTTOM";3->"LEFT"; in 5..10->"POCKET ${index-4}";else->"MOVE" }
 
     private fun updateCorner(i:Int,start:RectF,dxPx:Float,dyPx:Float){
         val v=overlayView?:return
