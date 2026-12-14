@@ -36,4 +36,15 @@ class ShotOutcomeTrackerTest {
         tracker.update(after, false)
         assertEquals(ShotOutcomeKind.SHOT_WITHOUT_POT, tracker.update(after, true).kind)
     }
+
+    @Test fun disappearanceAwayFromPocketIsUncertainNotPot() {
+        val tracker = ShotOutcomeTracker(requiredSettledFrames = 1)
+        val before = listOf(ball(1, 0.2f, BallKind.CUE), ball(2, 0.5f, BallKind.SOLID))
+        tracker.update(before, false)
+        val after = listOf(ball(1, 0.3f, BallKind.CUE))
+        tracker.update(after, false)
+        val result = tracker.update(after, true)
+        assertEquals(ShotOutcomeKind.STATE_UNCERTAIN, result.kind)
+        assertNotEquals(ShotOutcomeKind.POT_CONFIRMED_CANDIDATE, result.kind)
+    }
 }
