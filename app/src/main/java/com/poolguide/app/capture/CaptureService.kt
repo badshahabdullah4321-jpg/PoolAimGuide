@@ -302,8 +302,8 @@ class CaptureService : Service() {
         overlayParams=p
         overlayView=CaptureOverlayView(this,calibrationBounds,captureWidth,captureHeight,captureDensityDpi,resources.configuration.orientation)
         windowManager?.addView(overlayView,p)
-        // Visual overlay is non-touchable; only small frame handles intercept input.
-        addCalibrationHandles()
+        // Fixed table ROI is used internally; no visible frame or touch handles are needed.
+        removeCalibrationHandles()
     }
 
     private fun recreateOverlay() {
@@ -454,18 +454,16 @@ class CaptureService : Service() {
         }
     }
     private fun beginManualCalibration(){
-        if(overlayView==null){
-            Toast.makeText(this,"Start screen capture first, then show the frame.",Toast.LENGTH_LONG).show()
-            Log.w(TAG,"Calibration requested before capture overlay exists")
+        if (overlayView == null) {
+            Toast.makeText(this, "Start screen capture first.", Toast.LENGTH_LONG).show()
             return
         }
-        addCalibrationHandles()
-        Toast.makeText(this,"Drag a GREEN edge to resize; drag the centre MOVE target to move the frame.",Toast.LENGTH_LONG).show()
+        Toast.makeText(this, "Fixed table region is active. No frame adjustment is required.", Toast.LENGTH_LONG).show()
     }
     private fun resetCalibration(){
         calibrationBounds.set(316f / 1600f, 171f / 720f, 1285f / 1600f, 654f / 720f)
         overlayView?.setBounds(calibrationBounds)
-        if(handleViews.isEmpty()) addCalibrationHandles() else positionCalibrationHandles()
+        removeCalibrationHandles()
     }
 
     private fun stopCapture() {
