@@ -30,12 +30,15 @@ import android.view.View
 import android.view.WindowManager
 import android.view.WindowManager.LayoutParams
 import android.widget.Toast
+import android.widget.TextView
 
 class CaptureService : Service() {
     private var projection: MediaProjection? = null
     private var virtualDisplay: VirtualDisplay? = null
     private var imageReader: ImageReader? = null
     private var overlayView: CaptureOverlayView? = null
+    private var floatingToggle: TextView? = null
+    @Volatile private var aiEnabled = false
     private var windowManager: WindowManager? = null
     private var captureThread: HandlerThread? = null
     private var captureHandler: Handler? = null
@@ -239,13 +242,13 @@ class CaptureService : Service() {
                     if (image != null) {
                         frameCount += 1
                         val now = SystemClock.elapsedRealtime()
-                        if (now - lastDetectionAt >= 500L) {
+                        if (aiEnabled && now - lastDetectionAt >= 500L) {
                             lastDetectionAt = now
                             // Geometry diagnostics run only inside the confirmed table ROI.
                             // This remains a candidate scan, not an automatic CONFIRMED gate.
                             latestScan = detectionStabilizer.update(detectTable(image))
                         }
-                        if (now - lastBallDetectionAt >= 250L) {
+                        if (aiEnabled && now - lastBallDetectionAt >= 250L) {
                             lastBallDetectionAt = now
                             latestBalls = detectBalls(image)
                             trackedBalls = ballTracker.update(latestBalls)
@@ -254,6 +257,12 @@ class CaptureService : Service() {
                                 calibrationBounds.width() * image.width,
                                 calibrationBounds.height() * image.height
                             )
+                        }
+                        if (!aiEnabled) {
+                            latestScan = null
+                            latestBalls = emptyList()
+                            trackedBalls = emptyList()
+                            latestAimGuide = null
                         }
                         val sampleCount = datasetSampler.sample(image, calibrationBounds, now)
                         overlayView?.updateFrame(frameCount, latestScan, sampleCount, datasetSampler.isEnabled, trackedBalls.map { it.ball }, latestAimGuide)
@@ -435,8 +444,72 @@ class CaptureService : Service() {
         overlayParams=p
         overlayView=CaptureOverlayView(this,calibrationBounds,captureWidth,captureHeight,captureDensityDpi,resources.configuration.orientation)
         windowManager?.addView(overlayView,p)
+        showFloatingToggle(type)
         // Fixed table ROI is used internally; no visible frame or touch handles are needed.
         removeCalibrationHandles()
+    }
+
+    private fun showFloatingToggle(type: Int) {
+        removeFloatingToggle()
+        val density = resources.displayMetrics.density
+        val control = TextView(this).apply {
+            text = if (aiEnabled) "AI ON" else "AI OFF"
+            textSize = 13f
+            setTextColor(android.graphics.Color.WHITE)
+            gravity = Gravity.CENTER
+            setPadding((12f * density).toInt(), (8f * density).toInt(), (12f * density).toInt(), (8f * density).toInt())
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(if (aiEnabled) 0xFF16834A.toInt() else 0xFF343B46.toInt())
+                cornerRadius = 18f * density
+                setStroke((1.5f * density).toInt(), 0xFFE7EEF7.toInt())
+            }
+            setOnClickListener { setAiEnabled(!aiEnabled) }
+            contentDescription = "Toggle PoolAimGuide AI analysis"
+        }
+        val params = LayoutParams((92f * density).toInt(), (42f * density).toInt(), type,
+            LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_NOT_TOUCH_MODAL or LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT).apply {
+            gravity = Gravity.TOP or Gravity.END
+            x = (12f * density).toInt()
+            y = (48f * density).toInt()
+        }
+        floatingToggle = control
+        try { windowManager?.addView(control, params) }
+        catch (error: Exception) {
+            floatingToggle = null
+            Log.e(TAG, "Could not add floating AI toggle", error)
+        }
+    }
+
+    private fun setAiEnabled(enabled: Boolean) {
+        aiEnabled = enabled
+        lastDetectionAt = 0L
+        lastBallDetectionAt = 0L
+        if (!enabled) {
+            latestScan = null
+            latestBalls = emptyList()
+            trackedBalls = emptyList()
+            latestAimGuide = null
+            ballTracker.reset()
+            detectionStabilizer.reset()
+        }
+        floatingToggle?.let { control ->
+            control.text = if (enabled) "AI ON" else "AI OFF"
+            (control.background as? android.graphics.drawable.GradientDrawable)?.setColor(
+                if (enabled) 0xFF16834A.toInt() else 0xFF343B46.toInt()
+            )
+            control.invalidate()
+        }
+        overlayView?.updateFrame(frameCount, latestScan, datasetSampler.count, datasetSampler.isEnabled,
+            trackedBalls.map { it.ball }, latestAimGuide)
+        Log.i(TAG, "AI analysis ${if (enabled) "enabled" else "disabled"}")
+    }
+
+    private fun removeFloatingToggle() {
+        floatingToggle?.let { view ->
+            try { windowManager?.removeView(view) } catch (_: Exception) { }
+        }
+        floatingToggle = null
     }
 
     private fun recreateOverlay() {
@@ -604,6 +677,7 @@ class CaptureService : Service() {
         stopping = true
         try {
             removeCalibrationHandles()
+            removeFloatingToggle()
             overlayView?.let { view ->
                 try { windowManager?.removeView(view) } catch (_: Exception) { }
             }
