@@ -69,7 +69,8 @@ class CaptureOverlayView(
             ballPaint.color = when (ball.kind) {
                 BallKind.CUE -> 0xFF35D8FF.toInt()
                 BallKind.DARK -> 0xFFFFC247.toInt()
-                BallKind.COLORED -> 0xFFFF5B5B.toInt()
+                BallKind.SOLID, BallKind.COLORED -> 0xFFFF5B5B.toInt()
+                BallKind.STRIPED -> 0xFFB88CFF.toInt()
                 BallKind.UNKNOWN -> 0xFFFFFFFF.toInt()
             }
             c.drawCircle(cx, cy, radius, ballPaint)
