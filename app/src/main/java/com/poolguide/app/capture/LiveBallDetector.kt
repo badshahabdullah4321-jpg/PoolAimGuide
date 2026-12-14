@@ -50,7 +50,7 @@ object LiveBallDetector {
         if (width < 8 || height < 8 || pixels.size < width * height) return emptyList()
         val size = width * height
         val feltColor = estimateFeltColor(pixels)
-        val workspace = workspaces.get()
+        val workspace = workspaces.get() ?: Workspace().also { workspaces.set(it) }
         workspace.ensure(size)
         val mask = workspace.mask
         val seen = workspace.seen
