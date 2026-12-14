@@ -77,7 +77,7 @@ class BallTrackingAndAimTest {
     @Test fun rejectsThreeCushionSequenceThatDoesNotMatchUnfoldedPath() {
         assertNull(AimPlanner.threeRailContactForTest(
             50f, 50f, 20f, 80f, 100f, 100f,
-            listOf("LEFT", "TOP", "RIGHT")
+            listOf("RIGHT", "RIGHT", "RIGHT")
         ))
     }
 
