@@ -92,10 +92,9 @@ class BallTracker(
     private fun compatible(previous: BallKind, current: BallKind): Boolean {
         if (previous == current) return true
         if (previous == BallKind.CUE || current == BallKind.CUE) return false
-        // Coloured/dark classes can fluctuate with glare, but never let that
-        // uncertainty steal the cue-ball track.
-        return previous != BallKind.UNKNOWN && current != BallKind.UNKNOWN ||
-            previous == BallKind.UNKNOWN || current == BallKind.UNKNOWN
+        // Object-ball classes can fluctuate with glare; preserve spatial identity
+        // across those changes while keeping cue and object tracks separate.
+        return true
     }
 
     fun reset() { tracks.clear(); nextId = 1 }
