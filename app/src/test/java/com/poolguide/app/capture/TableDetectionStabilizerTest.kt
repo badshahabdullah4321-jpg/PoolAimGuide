@@ -46,14 +46,36 @@ class TableDetectionStabilizerTest {
         assertEquals("STABLE GEOMETRY CANDIDATE", accepted.reason)
     }
 
-    @Test fun toleratesTwoMissingFramesButClearsAfterThird() {
+    @Test fun keepsStableLockThroughTransientMissesAndNoisyCandidates() {
+        val stabilizer = TableDetectionStabilizer()
+        repeat(6) { stabilizer.update(scan(candidate())) }
+        val locked = stabilizer.update(scan(candidate())) .detection
+        assertNotNull(locked)
+
+        val firstMiss = stabilizer.update(scan(null))
+        assertEquals("STABLE GEOMETRY CANDIDATE", firstMiss.reason)
+        assertEquals(locked, firstMiss.detection)
+        val secondMiss = stabilizer.update(scan(null))
+        assertEquals("STABLE GEOMETRY CANDIDATE", secondMiss.reason)
+        assertEquals(locked, secondMiss.detection)
+
+        val noisy = stabilizer.update(scan(candidate(0.32f, 0.28f)))
+        assertEquals("STABLE GEOMETRY CANDIDATE", noisy.reason)
+        assertEquals(locked, noisy.detection)
+    }
+
+    @Test fun releasesLockOnlyAfterThreeConsecutiveMissingScans() {
         val stabilizer = TableDetectionStabilizer()
         repeat(6) { stabilizer.update(scan(candidate())) }
         assertNotNull(stabilizer.update(scan(candidate())).detection)
-        repeat(2) { stabilizer.update(scan(null)) }
-        val recovered = stabilizer.update(scan(candidate()))
-        assertNotNull(recovered.detection)
-        repeat(3) { stabilizer.update(scan(null)) }
+
+        repeat(2) {
+            val held = stabilizer.update(scan(null))
+            assertNotNull(held.detection)
+            assertEquals("STABLE GEOMETRY CANDIDATE", held.reason)
+        }
+        val thirdMiss = stabilizer.update(scan(null))
+        assertNull(thirdMiss.detection)
         val restarted = stabilizer.update(scan(candidate()))
         assertNull(restarted.detection)
         assertEquals("VERIFYING 1/6 • CANDIDATE", restarted.reason)
