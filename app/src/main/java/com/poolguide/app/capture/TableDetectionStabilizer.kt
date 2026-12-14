@@ -18,13 +18,13 @@ class TableDetectionStabilizer(
     fun update(scan: TableScanDiagnostics): TableScanDiagnostics {
         val priorEdge = smoothedEdgePercent
         smoothedEdgePercent = if (priorEdge == null) scan.edgePercent
-            else priorEdge * 0.70f + scan.edgePercent * 0.30f
+            else priorEdge * 0.85f + scan.edgePercent * 0.15f
         val edge = smoothedEdgePercent ?: scan.edgePercent
         val candidate = scan.detection
         if (candidate == null) {
             anchor = null
             stableCount = 0
-            return scan.copy(detection = null, edgePercent = edge)
+            return scan.copy(detection = null, edgePercent = edge, reason = "NO CANDIDATE 0/$requiredFrames • ${scan.reason}")
         }
 
         val previous = anchor
@@ -51,7 +51,7 @@ class TableDetectionStabilizer(
 
         val accepted = if (stableCount >= requiredFrames) anchor else null
         val reason = if (accepted != null) "STABLE GEOMETRY CANDIDATE"
-            else "VERIFYING $stableCount/$requiredFrames"
+            else "VERIFYING $stableCount/$requiredFrames • CANDIDATE"
         return scan.copy(detection = accepted, edgePercent = edge, reason = reason)
     }
 }
