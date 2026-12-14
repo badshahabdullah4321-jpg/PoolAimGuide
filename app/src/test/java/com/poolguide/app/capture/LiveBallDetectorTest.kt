@@ -18,9 +18,27 @@ class LiveBallDetectorTest {
         assertTrue(kotlin.math.abs(result.first().centerX-0.5f)<0.06f)
     }
 
-    @Test fun detectsBlackEightBallInsteadOfDroppingDarkPixels() {
+    @Test fun identifiesEightBallByItsCentralWhiteNumberPatch() {
+        val pixels = ballImage(0xff171717.toInt())
+        // White medallion with a small dark center mark approximating the printed 8.
+        for (y in 27..33) for (x in 37..43) {
+            val dx = x - 40
+            val dy = y - 30
+            if (dx * dx + dy * dy <= 9) pixels[y * 80 + x] = 0xffeeeeee.toInt()
+        }
+        pixels[30 * 80 + 40] = 0xff171717.toInt()
+        assertEquals(BallKind.EIGHT, LiveBallDetector.detect(80, 60, pixels).single().kind)
+    }
+
+    @Test fun keepsAnUnmarkedDarkObjectSeparateFromTheEightBall() {
         val pixels = ballImage(0xff171717.toInt())
         assertEquals(BallKind.DARK, LiveBallDetector.detect(80, 60, pixels).single().kind)
+    }
+
+    @Test fun cueBallRemainsCueWithoutAColoredStripe() {
+        val pixels = ballImage(0xffeeeeee.toInt())
+        pixels[30 * 80 + 40] = 0xff252525.toInt() // small shadow/mark, not a central medallion
+        assertEquals(BallKind.CUE, LiveBallDetector.detect(80, 60, pixels).single().kind)
     }
 
     @Test fun distinguishesSolidAndStripedBalls() {
