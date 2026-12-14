@@ -32,7 +32,7 @@ class CaptureOverlayView(
     private val screenOrigin = IntArray(2)
     @Volatile private var frames = 0L
     @Volatile private var scan: TableScanDiagnostics? = null
-    @Volatile private var touchStatus: String = "Touch a yellow handle to move/resize"
+    @Volatile private var touchStatus: String = "TOUCH: NONE • Drag a GREEN edge or centre MOVE control"
 
     fun setTouchStatus(value: String) {
         touchStatus = value
