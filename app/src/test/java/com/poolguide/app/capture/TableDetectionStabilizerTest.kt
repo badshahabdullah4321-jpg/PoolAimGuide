@@ -9,30 +9,53 @@ class TableDetectionStabilizerTest {
     private fun scan(detection: TableDetection?, edge: Float = 2f) =
         TableScanDiagnostics(detection, 360, 180, edge, 40, 80, 50, "GEOMETRY CANDIDATE")
 
-    private fun candidate(left: Float = 0.1f) =
-        TableDetection(left, 0.12f, left + 0.78f, 0.88f, 0.65f)
+    private fun candidate(left: Float = 0.1f, top: Float = 0.12f) =
+        TableDetection(left, top, left + 0.78f, top + 0.76f, 0.65f)
 
-    @Test fun requiresSixConsistentFramesBeforeAccepting() {
+    @Test fun requiresSixCandidatesBeforeAccepting() {
         val stabilizer = TableDetectionStabilizer()
         repeat(5) {
             val result = stabilizer.update(scan(candidate()))
             assertNull(result.detection)
             assertEquals("VERIFYING ${it + 1}/6 • CANDIDATE", result.reason)
         }
-        val accepted = stabilizer.update(scan(candidate(0.105f)))
+        val accepted = stabilizer.update(scan(candidate(0.105f, 0.125f)))
         assertNotNull(accepted.detection)
         assertEquals("STABLE GEOMETRY CANDIDATE", accepted.reason)
     }
 
-    @Test fun resetsWhenCandidateJumpsOrDisappears() {
+    @Test fun toleratesSmallFrameToFrameJitter() {
+        val stabilizer = TableDetectionStabilizer()
+        val offsets = listOf(0.000f, 0.012f, -0.009f, 0.018f, -0.014f, 0.006f, 0.021f)
+        var result: TableScanDiagnostics? = null
+        offsets.forEach { result = stabilizer.update(scan(candidate(0.1f + it, 0.12f + it))) }
+        assertNotNull(result?.detection)
+        assertEquals("STABLE GEOMETRY CANDIDATE", result?.reason)
+    }
+
+    @Test fun isolatedWrongRectangleDoesNotResetConsensus() {
         val stabilizer = TableDetectionStabilizer()
         repeat(4) { stabilizer.update(scan(candidate())) }
-        val jumped = stabilizer.update(scan(candidate(0.25f)))
-        assertNull(jumped.detection)
-        assertEquals("VERIFYING 1/6 • CANDIDATE", jumped.reason)
-        val missing = stabilizer.update(scan(null))
-        assertNull(missing.detection)
-        val restarted = stabilizer.update(scan(candidate(0.25f)))
+        val outlier = stabilizer.update(scan(candidate(0.35f, 0.3f)))
+        assertNull(outlier.detection)
+        assertEquals("VERIFYING 4/6 • CANDIDATE", outlier.reason)
+        val recovered = stabilizer.update(scan(candidate(0.102f)))
+        assertNull(recovered.detection)
+        val accepted = stabilizer.update(scan(candidate(0.098f)))
+        assertNotNull(accepted.detection)
+        assertEquals("STABLE GEOMETRY CANDIDATE", accepted.reason)
+    }
+
+    @Test fun toleratesTwoMissingFramesButClearsAfterThird() {
+        val stabilizer = TableDetectionStabilizer()
+        repeat(6) { stabilizer.update(scan(candidate())) }
+        assertNotNull(stabilizer.update(scan(candidate())).detection)
+        repeat(2) { stabilizer.update(scan(null)) }
+        val recovered = stabilizer.update(scan(candidate()))
+        assertNotNull(recovered.detection)
+        repeat(3) { stabilizer.update(scan(null)) }
+        val restarted = stabilizer.update(scan(candidate()))
+        assertNull(restarted.detection)
         assertEquals("VERIFYING 1/6 • CANDIDATE", restarted.reason)
     }
 
