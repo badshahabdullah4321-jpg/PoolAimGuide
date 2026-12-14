@@ -23,10 +23,27 @@ class BallTrackingAndAimTest {
         assertNotNull(guide)
         assertTrue(kotlin.math.hypot(guide!!.ghostX - guide.objectX, guide.ghostY - guide.objectY) > 0.01f)
         assertTrue(guide.pocketX in 0f..1f && guide.pocketY in 0f..1f)
+        assertTrue(guide.shotType == "DIRECT" || guide.shotType == "BANK")
     }
 
     @Test fun plannerWaitsWhenCueBallIsNotIdentified() {
         val balls = listOf(BallCandidate(0.4f,0.5f,0.02f,0.9f,BallKind.COLORED))
         assertNull(AimPlanner.plan(balls, 900f, 450f))
+    }
+
+    @Test fun reflectedPocketGeometryFindsOneCushionContact() {
+        val contact = AimPlanner.bankContact(
+            objectX = 40f, objectY = 30f,
+            pocketX = 80f, pocketY = 80f,
+            width = 100f, height = 100f,
+            railName = "LEFT"
+        )
+        assertNotNull(contact)
+        assertEquals(0f, contact!!.first, 0.001f)
+        assertEquals(46.6667f, contact.second, 0.01f)
+    }
+
+    @Test fun rejectsUnknownBankRail() {
+        assertNull(AimPlanner.bankContact(40f, 30f, 80f, 80f, 100f, 100f, "UNKNOWN"))
     }
 }
