@@ -1,0 +1,49 @@
+package com.poolguide.app.capture
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class PoolGameRulesTest {
+    @Test fun assignsGroupsAfterFirstLegalPocketOnOpenTable() {
+        val result = PoolGameRules.evaluate(
+            GameState(),
+            ShotFacts(firstContact = BallKind.SOLID, pocketed = setOf(BallKind.SOLID))
+        )
+        assertEquals(TableGroup.SOLIDS, result.nextState.groups[0])
+        assertEquals(TableGroup.STRIPES, result.nextState.groups[1])
+        assertEquals(RuleResult.CONTINUE_TURN, result.result)
+    }
+
+    @Test fun wrongFirstContactIsFoulAndSwitchesTurn() {
+        val state = GameState(groups = mapOf(0 to TableGroup.SOLIDS, 1 to TableGroup.STRIPES))
+        val result = PoolGameRules.evaluate(state, ShotFacts(firstContact = BallKind.STRIPED))
+        assertEquals(RuleResult.FOUL, result.result)
+        assertEquals(1, result.nextState.activePlayer)
+        assertTrue(result.foul)
+    }
+
+    @Test fun scratchIsFoul() {
+        val result = PoolGameRules.evaluate(GameState(), ShotFacts(firstContact = BallKind.SOLID, cueScratch = true))
+        assertEquals(RuleResult.FOUL, result.result)
+        assertEquals(1, result.nextState.activePlayer)
+    }
+
+    @Test fun eightBallBeforeGroupClearIsLoss() {
+        val state = GameState(groups = mapOf(0 to TableGroup.SOLIDS, 1 to TableGroup.STRIPES), remainingSolids = 2)
+        val result = PoolGameRules.evaluate(state, ShotFacts(firstContact = BallKind.SOLID, eightPocketed = true, calledPocketMatched = true))
+        assertEquals(RuleResult.LOSS, result.result)
+        assertTrue(result.nextState.gameOver)
+    }
+
+    @Test fun calledEightBallAfterClearingGroupWins() {
+        val state = GameState(groups = mapOf(0 to TableGroup.SOLIDS, 1 to TableGroup.STRIPES), remainingSolids = 0)
+        val result = PoolGameRules.evaluate(state, ShotFacts(firstContact = BallKind.EIGHT, eightPocketed = true, calledPocketMatched = true))
+        assertEquals(RuleResult.WIN, result.result)
+    }
+
+    @Test fun wrongCalledPocketLosesEightBallGame() {
+        val state = GameState(groups = mapOf(0 to TableGroup.SOLIDS, 1 to TableGroup.STRIPES), remainingSolids = 0)
+        val result = PoolGameRules.evaluate(state, ShotFacts(firstContact = BallKind.EIGHT, eightPocketed = true, calledPocketMatched = false))
+        assertEquals(RuleResult.LOSS, result.result)
+    }
+}
