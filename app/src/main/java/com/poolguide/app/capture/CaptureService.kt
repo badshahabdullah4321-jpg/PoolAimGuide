@@ -536,12 +536,12 @@ class CaptureService : Service() {
             if (activeParams == null || activePanel == null) return@OnTouchListener false
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    child.setTag(R.id.poolguide_drag_state, floatArrayOf(event.rawX, event.rawY,
+                    child.setTag(floatArrayOf(event.rawX, event.rawY,
                         activeParams.x.toFloat(), activeParams.y.toFloat(), 0f))
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    val state = child.getTag(R.id.poolguide_drag_state) as? FloatArray ?: return@OnTouchListener true
+                    val state = child.getTag() as? FloatArray ?: return@OnTouchListener true
                     val dx = event.rawX - state[0]
                     val dy = event.rawY - state[1]
                     if (state[4] == 0f && (kotlin.math.abs(dx) > ViewConfiguration.get(this).scaledTouchSlop ||
@@ -558,13 +558,13 @@ class CaptureService : Service() {
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    val state = child.getTag(R.id.poolguide_drag_state) as? FloatArray
+                    val state = child.getTag() as? FloatArray
                     if (state != null && state[4] == 0f) child.performClick()
-                    child.setTag(R.id.poolguide_drag_state, null)
+                    child.setTag(null)
                     true
                 }
                 MotionEvent.ACTION_CANCEL -> {
-                    child.setTag(R.id.poolguide_drag_state, null)
+                    child.setTag(null)
                     true
                 }
                 else -> true
