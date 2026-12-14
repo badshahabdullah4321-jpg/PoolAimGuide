@@ -33,6 +33,7 @@ class CaptureOverlayView(
     @Volatile private var datasetEnabled = false
     @Volatile private var balls: List<BallCandidate> = emptyList()
     @Volatile private var guide: AimGuide? = null
+    @Volatile private var outcome: ShotOutcome? = null
     private val ballPaint = Paint(3).apply { style = Paint.Style.STROKE; strokeWidth = 2.5f * d }
     private val cuePathPaint = Paint(3).apply { color = 0xFF35D8FF.toInt(); style = Paint.Style.STROKE; strokeWidth = 2f * d }
     private val objectPathPaint = Paint(3).apply { color = 0xFFFFC247.toInt(); style = Paint.Style.STROKE; strokeWidth = 2f * d }
@@ -46,6 +47,7 @@ class CaptureOverlayView(
         datasetEnabled = sampling
         balls = detectedBalls
         guide = aimGuide
+        this.outcome = outcome
         postInvalidateOnAnimation()
     }
 
