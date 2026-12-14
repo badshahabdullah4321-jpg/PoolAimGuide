@@ -106,6 +106,25 @@ class LiveBallDetectorTest {
         assertTrue(LiveBallDetector.detect(80,40,pixels).isEmpty())
     }
 
+    @Test fun separatesTwoTouchingBallsFromOneConnectedForegroundComponent() {
+        val w = 100
+        val h = 60
+        val pixels = IntArray(w * h) { 0xff168040.toInt() }
+        for (centerX in listOf(40, 56)) {
+            for (y in 22..38) for (x in centerX - 8..centerX + 8) {
+                val dx = x - centerX
+                val dy = y - 30
+                if (dx * dx + dy * dy <= 64) pixels[y * w + x] = 0xffd02030.toInt()
+            }
+        }
+        val result = LiveBallDetector.detect(w, h, pixels)
+        assertEquals(2, result.size)
+        val centers = result.map { it.centerX * w }.sorted()
+        assertTrue(kotlin.math.abs(centers[0] - 40f) < 3f)
+        assertTrue(kotlin.math.abs(centers[1] - 56f) < 3f)
+        assertTrue(result.all { it.kind == BallKind.SOLID })
+    }
+
     private fun ballImage(color: Int): IntArray {
         val pixels = IntArray(80*60) { 0xff168040.toInt() }
         for (y in 22..38) for (x in 32..48) {
