@@ -58,11 +58,16 @@ class ShotOutcomeTracker(
         if (moving && settledFrames >= requiredSettledFrames) {
             val original = baseline.orEmpty()
             val disappeared = original.keys - current.keys
-            val cueDisappeared = disappeared.any { original[it]?.kind == BallKind.CUE }
-            val objectDisappeared = disappeared.any { original[it]?.kind != BallKind.CUE }
+            val nearPocket = disappeared.filterTo(mutableSetOf()) { id ->
+                val lastSeen = priorFrame[id] ?: original[id] ?: return@filterTo false
+                isNearPocket(lastSeen.centerX, lastSeen.centerY)
+            }
+            val cueDisappeared = nearPocket.any { original[it]?.kind == BallKind.CUE }
+            val objectDisappeared = nearPocket.any { original[it]?.kind != BallKind.CUE }
             val outcome = when {
-                cueDisappeared -> ShotOutcome(ShotOutcomeKind.CUE_SCRATCH_CANDIDATE, disappeared, movedIds, 0.75f)
-                objectDisappeared -> ShotOutcome(ShotOutcomeKind.POT_CONFIRMED_CANDIDATE, disappeared, movedIds, 0.70f)
+                cueDisappeared -> ShotOutcome(ShotOutcomeKind.CUE_SCRATCH_CANDIDATE, nearPocket, movedIds, 0.78f)
+                objectDisappeared -> ShotOutcome(ShotOutcomeKind.POT_CONFIRMED_CANDIDATE, nearPocket, movedIds, 0.74f)
+                disappeared.isNotEmpty() -> ShotOutcome(ShotOutcomeKind.STATE_UNCERTAIN, disappeared, movedIds, 0.30f)
                 movedIds.isNotEmpty() -> ShotOutcome(ShotOutcomeKind.SHOT_WITHOUT_POT, emptySet(), movedIds, 0.65f)
                 else -> ShotOutcome(ShotOutcomeKind.STATE_UNCERTAIN)
             }
@@ -75,6 +80,16 @@ class ShotOutcomeTracker(
 
         if (!moving) baseline = current
         return ShotOutcome(ShotOutcomeKind.NONE)
+    }
+
+    private fun isNearPocket(x: Float, y: Float): Boolean {
+        val pockets = listOf(
+            0f to 0f, 0.5f to 0f, 1f to 0f,
+            0f to 1f, 0.5f to 1f, 1f to 1f
+        )
+        return pockets.any { (px, py) ->
+            hypot(x - px, (y - py) * 0.5f) <= 0.085f
+        }
     }
 
     fun reset() {
