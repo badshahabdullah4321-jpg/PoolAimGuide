@@ -276,6 +276,7 @@ class CaptureService : Service() {
         // One full-screen touchable overlay owns the entire gesture stream.
         // Touches outside the green frame are consumed here, never passed to the game.
         val flags = LayoutParams.FLAG_NOT_FOCUSABLE or
+            LayoutParams.FLAG_NOT_TOUCHABLE or
             LayoutParams.FLAG_LAYOUT_IN_SCREEN or
             LayoutParams.FLAG_LAYOUT_NO_LIMITS
         val p=LayoutParams(captureWidth,captureHeight,type,flags,PixelFormat.TRANSLUCENT).apply {
@@ -288,8 +289,8 @@ class CaptureService : Service() {
         overlayParams=p
         overlayView=CaptureOverlayView(this,calibrationBounds,captureWidth,captureHeight,captureDensityDpi,resources.configuration.orientation)
         windowManager?.addView(overlayView,p)
-        installSingleWindowCalibrationTouch(overlayView!!)
-        // One touch window owns frame gestures; the game beneath is not touchable.
+        // Visual overlay is non-touchable; only small frame handles intercept input.
+        addCalibrationHandles()
     }
 
     private fun recreateOverlay() {
@@ -302,84 +303,68 @@ class CaptureService : Service() {
         positionCalibrationHandles()
     }
 
-    /** One full-screen window owns touches; only green frame controls alter geometry.
-     * Every other touch is consumed so the game underneath cannot receive it. */
-    private var activeCalibrationControl = -1
-    private var calibrationDownX = 0f
-    private var calibrationDownY = 0f
-    private val calibrationDownBounds = RectF()
-
-    private fun installSingleWindowCalibrationTouch(view: CaptureOverlayView) {
-        view.isClickable = true
-        view.setOnTouchListener { _, event ->
-            val w = view.width.toFloat().coerceAtLeast(1f)
-            val h = view.height.toFloat().coerceAtLeast(1f)
-            val x = event.x
-            val y = event.y
-            val l = calibrationBounds.left * w
-            val t = calibrationBounds.top * h
-            val r = calibrationBounds.right * w
-            val b = calibrationBounds.bottom * h
-            val density = resources.displayMetrics.density
-            val hit = 48f * density
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    val candidates = listOf(
-                        Triple(0, kotlin.math.abs(y - t), x in ((l+r)/2f-72f*density)..((l+r)/2f+72f*density)),
-                        Triple(1, kotlin.math.abs(x - r), y in ((t+b)/2f-72f*density)..((t+b)/2f+72f*density)),
-                        Triple(2, kotlin.math.abs(y - b), x in ((l+r)/2f-72f*density)..((l+r)/2f+72f*density)),
-                        Triple(3, kotlin.math.abs(x - l), y in ((t+b)/2f-72f*density)..((t+b)/2f+72f*density))
-                    )
-                    val edge = candidates.filter { it.third && it.second <= hit }.minByOrNull { it.second }?.first
-                    val centre = x in ((l+r)/2f-hit)..((l+r)/2f+hit) &&
-                        y in ((t+b)/2f-hit)..((t+b)/2f+hit)
-                    activeCalibrationControl = edge ?: if (centre) 4 else -1
-                    calibrationDownX = x
-                    calibrationDownY = y
-                    calibrationDownBounds.set(calibrationBounds)
-                    val name = if (activeCalibrationControl >= 0) controlName(activeCalibrationControl) else "OUTSIDE FRAME"
-                    Log.i(CALIBRATION_TAG, "SINGLE_TOUCH_DOWN target=$name local=$x,$y frame=$calibrationBounds")
-                    view.setTouchStatus(if (activeCalibrationControl >= 0) "TOUCH DOWN: $name" else "TOUCH BLOCKED: outside green controls")
-                    true
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    if (activeCalibrationControl >= 0) {
-                        updateCorner(activeCalibrationControl, calibrationDownBounds, x-calibrationDownX, y-calibrationDownY)
-                        view.setTouchStatus("TOUCH MOVE: " + controlName(activeCalibrationControl))
-                    }
-                    true
-                }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    if (activeCalibrationControl >= 0) {
-                        Log.i(CALIBRATION_TAG, "SINGLE_TOUCH_END target=" + controlName(activeCalibrationControl) + " frame=$calibrationBounds")
-                        view.setTouchStatus("FRAME UPDATED: " + controlName(activeCalibrationControl))
-                    }
-                    activeCalibrationControl = -1
-                    true
-                }
-                else -> true
-            }
+    /** Only five small hit-target windows receive input; the visual overlay is NOT_TOUCHABLE. */
+    private fun addCalibrationHandles() {
+        val wm = windowManager ?: return
+        val view = overlayView ?: return
+        removeCalibrationHandles()
+        for (edge in 0..4) {
+            val handle = FrameHandleView(edge)
+            handleViews.add(handle)
+            try { wm.addView(handle, handleLayoutParams(edge)) }
+            catch (error: Exception) { Log.e(CALIBRATION_TAG, "Could not add frame handle", error) }
         }
+        positionCalibrationHandles()
+        view.setTouchStatus("READY: frame handles only • game remains touchable")
+        Log.i(CALIBRATION_TAG, "FIVE_HANDLE_WINDOWS_READY screen=${captureWidth}x${captureHeight}")
     }
 
-    private fun addCalibrationHandles() {
-        val view = overlayView ?: return
-        installSingleWindowCalibrationTouch(view)
-        view.setTouchStatus("READY: drag green edges or centre MOVE")
-        Log.i(CALIBRATION_TAG, "SINGLE_TOUCH_WINDOW_READY screen=" + captureWidth + "x" + captureHeight)
+    private fun handleLayoutParams(edge: Int): LayoutParams {
+        val density = resources.displayMetrics.density
+        val horizontal = edge == 0 || edge == 2
+        val width = (if (edge == 4) 76f else if (horizontal) 116f else 36f) * density
+        val height = (if (edge == 4) 76f else if (horizontal) 36f else 116f) * density
+        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) LayoutParams.TYPE_APPLICATION_OVERLAY else {
+            @Suppress("DEPRECATION")
+            LayoutParams.TYPE_PHONE
+        }
+        return LayoutParams(width.toInt(), height.toInt(), type,
+            LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                LayoutParams.FLAG_LAYOUT_IN_SCREEN or LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP or Gravity.START }
     }
 
     private fun removeCalibrationHandles() {
+        val wm = windowManager
+        handleViews.toList().forEach { handle ->
+            try { wm?.removeView(handle) } catch (_: Exception) { }
+        }
         handleViews.clear()
     }
 
     private fun positionCalibrationHandles(exceptIndex: Int = -1) {
-        // Not needed: drawing and hit-testing share one full-screen view coordinate space.
+        val wm = windowManager ?: return
+        val view = overlayView ?: return
+        val density = resources.displayMetrics.density
+        val w = (view.width.takeIf { it > 0 } ?: captureWidth).toFloat()
+        val h = (view.height.takeIf { it > 0 } ?: captureHeight).toFloat()
+        val l = calibrationBounds.left * w
+        val t = calibrationBounds.top * h
+        val r = calibrationBounds.right * w
+        val b = calibrationBounds.bottom * h
+        val centers = listOf((l+r)/2f to t, r to (t+b)/2f, (l+r)/2f to b, l to (t+b)/2f, (l+r)/2f to (t+b)/2f)
+        handleViews.forEachIndexed { index, handle ->
+            if (index == exceptIndex) return@forEachIndexed
+            val p = handleLayoutParams(index)
+            p.x = centers[index].first.toInt() - p.width / 2
+            p.y = centers[index].second.toInt() - p.height / 2
+            try {
+                if (handle.isAttachedToWindow) wm.updateViewLayout(handle, p) else wm.addView(handle, p)
+            } catch (error: Exception) { Log.w(CALIBRATION_TAG, "Handle position update failed index=$index", error) }
+        }
     }
 
-    private fun controlName(index:Int)=when(index){
-        0->"TOP";1->"RIGHT";2->"BOTTOM";3->"LEFT";else->"MOVE"
-    }
+    private fun controlName(index:Int)=when(index){ 0->"TOP";1->"RIGHT";2->"BOTTOM";3->"LEFT";else->"MOVE" }
 
     private fun updateCorner(i:Int,start:RectF,dxPx:Float,dyPx:Float){
         val v=overlayView?:return
@@ -441,6 +426,7 @@ class CaptureService : Service() {
                     Log.i(CALIBRATION_TAG,"TOUCH_UP control=${controlName(edge)} raw=${e.rawX},${e.rawY} finalFrame=${calibrationBounds}")
                     overlayView?.setTouchStatus("TOUCH UP: ${controlName(edge)} — coordinates updated")
                     positionCalibrationHandles()
+                    overlayView?.setTouchStatus("FRAME UPDATED: ${controlName(edge)} • game touch enabled")
                     performClick()
                     return true
                 }
