@@ -190,7 +190,7 @@ object LiveBallDetector {
                 val hue = hueDegrees(red, green, blue)
                 if (isFeltPixel(c, felt)) continue
                 sampled++
-                if (dx * dx + dy * dy <= radius * radius * 0.16f) {
+                if (dx * dx + dy * dy <= radius * radius * 0.04f) {
                     centerSamples++
                     if (hi >= 150 && hi - lo <= 105) centerWhite++
                     if (hi <= 78) centerDark++
