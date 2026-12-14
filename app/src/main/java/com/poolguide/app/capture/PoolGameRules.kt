@@ -89,7 +89,10 @@ object PoolGameRules {
             }
             if (groupPocketed != null) {
                 val own = if (groupPocketed == BallKind.SOLID) TableGroup.SOLIDS else TableGroup.STRIPES
-                next = next.copy(groups = next.groups + (player to own), groups = next.groups + (opponent to if (own == TableGroup.SOLIDS) TableGroup.STRIPES else TableGroup.SOLIDS))
+                next = next.copy(groups = next.groups + mapOf(
+                    player to own,
+                    opponent to if (own == TableGroup.SOLIDS) TableGroup.STRIPES else TableGroup.SOLIDS
+                ))
             }
         }
         val solids = (next.remainingSolids - shot.pocketed.count { it == BallKind.SOLID }).coerceAtLeast(0)
