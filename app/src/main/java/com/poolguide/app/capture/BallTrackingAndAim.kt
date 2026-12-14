@@ -1,8 +1,6 @@
 package com.poolguide.app.capture
 
 import kotlin.math.hypot
-import kotlin.math.max
-import kotlin.math.min
 
 data class TrackedBall(val id: Int, val ball: BallCandidate)
 data class AimGuide(
@@ -86,12 +84,36 @@ object AimPlanner {
                 val gx = (ox - ux * radiusPx * 2f) / tableWidthPx
                 val gy = (oy - uy * radiusPx * 2f) / tableHeightPx
                 if (gx !in 0f..1f || gy !in 0f..1f) continue
-                val cueDistance = hypot((gx-cue.centerX)*tableWidthPx, (gy-cue.centerY)*tableHeightPx)
+                val cueX = cue.centerX * tableWidthPx
+                val cueY = cue.centerY * tableHeightPx
+                val ghostX = gx * tableWidthPx
+                val ghostY = gy * tableHeightPx
+                val blocked = balls.any { obstacle ->
+                    if (obstacle === cue || obstacle === obj) false
+                    else {
+                        val bx = obstacle.centerX * tableWidthPx
+                        val by = obstacle.centerY * tableHeightPx
+                        val clearance = radiusPx + obstacle.radius * tableWidthPx * 1.5f
+                        pointSegmentDistance(bx, by, cueX, cueY, ghostX, ghostY) < clearance ||
+                            pointSegmentDistance(bx, by, ox, oy, px * tableWidthPx, py * tableHeightPx) < clearance
+                    }
+                }
+                if (blocked) continue
+                val cueDistance = hypot(ghostX-cueX, ghostY-cueY)
                 val score = cueDistance + length * 0.45f
                 val guide = AimGuide(cue.centerX,cue.centerY,gx,gy,obj.centerX,obj.centerY,px,py,score)
                 if (best == null || score < best!!.score) best = guide
             }
         }
         return best
+    }
+
+    private fun pointSegmentDistance(px: Float, py: Float, ax: Float, ay: Float, bx: Float, by: Float): Float {
+        val dx = bx - ax
+        val dy = by - ay
+        val lengthSquared = dx * dx + dy * dy
+        if (lengthSquared <= 0.0001f) return hypot(px - ax, py - ay)
+        val t = (((px - ax) * dx + (py - ay) * dy) / lengthSquared).coerceIn(0f, 1f)
+        return hypot(px - (ax + t * dx), py - (ay + t * dy))
     }
 }
