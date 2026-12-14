@@ -3,6 +3,7 @@ package com.poolguide.app.capture
 import kotlin.math.hypot
 
 data class TrackedBall(val id: Int, val ball: BallCandidate)
+enum class PlayerGroup { OPEN, SOLIDS, STRIPES }
 data class AimGuide(
     val cueX: Float,
     val cueY: Float,
@@ -85,7 +86,12 @@ object AimPlanner {
         val bank2Y: Float? = null
     )
 
-    fun plan(balls: List<BallCandidate>, tableWidthPx: Float, tableHeightPx: Float): AimGuide? {
+    fun plan(
+        balls: List<BallCandidate>,
+        tableWidthPx: Float,
+        tableHeightPx: Float,
+        playerGroup: PlayerGroup = PlayerGroup.OPEN
+    ): AimGuide? {
         val cue = balls.filter { it.kind == BallKind.CUE && it.confidence >= 0.62f }
             .maxByOrNull { it.confidence } ?: return null
         if (tableWidthPx <= 0f || tableHeightPx <= 0f) return null
@@ -93,17 +99,25 @@ object AimPlanner {
             it.kind != BallKind.CUE && it.kind != BallKind.UNKNOWN && it.confidence >= 0.58f
         }
         // A black ball whose tiny number medallion is not resolved may be classified
-        // DARK rather than EIGHT. Treat both as 8-ball candidates so a missed medallion
-        // can never make the black ball look like an ordinary target.
-        // Until the player's group is known, this is only a conservative 8-ball gate,
-        // not a complete solids/stripes legality decision.
+        // DARK rather than EIGHT. Treat both as 8-ball candidates.
         val eightBallCandidates = reliableObjects.filter {
             it.kind == BallKind.EIGHT || it.kind == BallKind.DARK
         }
         val ordinaryObjects = reliableObjects.filter {
             it.kind != BallKind.EIGHT && it.kind != BallKind.DARK
         }
-        val objects = if (ordinaryObjects.isNotEmpty()) ordinaryObjects else eightBallCandidates
+        val groupObjects = when (playerGroup) {
+            PlayerGroup.OPEN -> ordinaryObjects
+            PlayerGroup.SOLIDS -> ordinaryObjects.filter { it.kind == BallKind.SOLID }
+            PlayerGroup.STRIPES -> ordinaryObjects.filter { it.kind == BallKind.STRIPED }
+        }
+        // COLORED means the detector saw a coloured disk but could not safely decide
+        // solid vs stripe. If the assigned group appears empty while such a ball
+        // remains, do not jump to the 8-ball.
+        val ambiguousGroupBall = playerGroup != PlayerGroup.OPEN &&
+            ordinaryObjects.any { it.kind == BallKind.COLORED }
+        if (groupObjects.isEmpty() && ambiguousGroupBall) return null
+        val objects = if (groupObjects.isNotEmpty()) groupObjects else eightBallCandidates
         if (objects.isEmpty()) return null
 
         val radiusPx = cue.radius * tableWidthPx
