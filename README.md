@@ -9,8 +9,12 @@ Experimental Android 8 Ball Pool visual aim-assistant prototype.
 - Hough-circle ball candidates and conservative cue-ball scoring from a multi-pixel HSV patch.
 - Guides remain hidden unless table, cue ball, object balls and shot candidates pass the detector.
 - On first activation, waits for at least six ball candidates and five consecutive stable table frames before showing guides; after activation it can continue with fewer balls.
-- Direct pocket-path candidates, ghost-ball contact estimates, and simple one-cushion reflected-path candidates.
+- Candidate-ranked shot guidance: selects the lowest-cost clear direct route per object ball, with one-cushion reflected alternatives and basic obstruction checks. The graph/shortest-valid-path design is adapted independently from the MIT-licensed [8-Ball-Pool-Analysis](https://github.com/brandonabela/8-Ball-Pool-Analysis) project.
 - Basic obstruction checks against detected ball centres.
+
+## AI status
+- This build does **not** contain a trained AI model yet. Table and ball detection still use OpenCV heuristics; the selected MIT project is a computer-vision/shot-analysis reference, not a pretrained AI detector.
+- The current shot planner now ranks valid candidate routes and shows the best-cost route per detected object ball instead of overlaying every possible route.
 
 ## Known limitations — not a validated final product
 - Table detection is still a green-felt heuristic and uses a bounding rectangle, not calibrated four-rail and six-pocket detection.
