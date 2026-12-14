@@ -98,42 +98,53 @@ object TableGeometryDetector {
             return selected.sorted()
         }
 
-        val xCandidates = peaks(colStrength, (height * 0.055f).toInt().coerceAtLeast(5), 5, 24)
+        val xCandidates = peaks(colStrength, (height * 0.055f).toInt().coerceAtLeast(5), 5, 20)
         val yCandidates = peaks(rowStrength, (width * 0.055f).toInt().coerceAtLeast(5), 5, 24)
         if (xCandidates.size < 2 || yCandidates.size < 2) {
             return result(null, edgePercent, "NO LONG EDGES")
         }
 
-        fun verticalSupport(x: Int, top: Int, bottom: Int): Float {
-            var hits = 0
-            for (y in top..bottom) {
+        // Prefix sums make candidate scoring cheap enough for continuous
+        // live-frame diagnostics (the scan runs four times per second).
+        val verticalPrefix = Array(xCandidates.size) { IntArray(height + 1) }
+        xCandidates.forEachIndexed { index, x ->
+            val prefix = verticalPrefix[index]
+            for (y in 0 until height) {
                 var found = false
                 for (dx in -SUPPORT_TOLERANCE..SUPPORT_TOLERANCE) {
                     val xx = x + dx
-                    if (xx in 1 until width - 1 && verticalEdges[y * width + xx]) {
+                    if (xx in 1 until width - 1 && y in 1 until height - 1 &&
+                        verticalEdges[y * width + xx]) {
                         found = true
                         break
                     }
                 }
-                if (found) hits++
+                prefix[y + 1] = prefix[y] + if (found) 1 else 0
             }
-            return hits.toFloat() / (bottom - top + 1)
         }
-
-        fun horizontalSupport(y: Int, left: Int, right: Int): Float {
-            var hits = 0
-            for (x in left..right) {
+        val horizontalPrefix = Array(yCandidates.size) { IntArray(width + 1) }
+        yCandidates.forEachIndexed { index, y ->
+            val prefix = horizontalPrefix[index]
+            for (x in 0 until width) {
                 var found = false
                 for (dy in -SUPPORT_TOLERANCE..SUPPORT_TOLERANCE) {
                     val yy = y + dy
-                    if (yy in 1 until height - 1 && horizontalEdges[yy * width + x]) {
+                    if (yy in 1 until height - 1 && x in 1 until width - 1 &&
+                        horizontalEdges[yy * width + x]) {
                         found = true
                         break
                     }
                 }
-                if (found) hits++
+                prefix[x + 1] = prefix[x] + if (found) 1 else 0
             }
-            return hits.toFloat() / (right - left + 1)
+        }
+        fun verticalSupport(candidateIndex: Int, top: Int, bottom: Int): Float {
+            val prefix = verticalPrefix[candidateIndex]
+            return (prefix[bottom + 1] - prefix[top]).toFloat() / (bottom - top + 1)
+        }
+        fun horizontalSupport(candidateIndex: Int, left: Int, right: Int): Float {
+            val prefix = horizontalPrefix[candidateIndex]
+            return (prefix[right + 1] - prefix[left]).toFloat() / (right - left + 1)
         }
 
         var best: TableDetection? = null
@@ -156,10 +167,10 @@ object TableGeometryDetector {
                         val area = w.toFloat() * h / count
                         if (aspect !in 1.15f..2.90f || area !in 0.07f..0.98f) continue
 
-                        val topSupport = horizontalSupport(top, left, right)
-                        val bottomSupport = horizontalSupport(bottom, left, right)
-                        val leftSupport = verticalSupport(left, top, bottom)
-                        val rightSupport = verticalSupport(right, top, bottom)
+                        val topSupport = horizontalSupport(yi, left, right)
+                        val bottomSupport = horizontalSupport(yj, left, right)
+                        val leftSupport = verticalSupport(xi, top, bottom)
+                        val rightSupport = verticalSupport(xj, top, bottom)
                         val weakest = minOf(topSupport, bottomSupport, leftSupport, rightSupport)
                         if (weakest < MIN_LINE_SUPPORT) continue
 
