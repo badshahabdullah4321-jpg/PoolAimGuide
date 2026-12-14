@@ -32,16 +32,20 @@ class CaptureOverlayView(
     @Volatile private var datasetCount = 0
     @Volatile private var datasetEnabled = false
     @Volatile private var balls: List<BallCandidate> = emptyList()
+    @Volatile private var guide: AimGuide? = null
     private val ballPaint = Paint(3).apply { style = Paint.Style.STROKE; strokeWidth = 2.5f * d }
+    private val cuePathPaint = Paint(3).apply { color = 0xFF35D8FF.toInt(); style = Paint.Style.STROKE; strokeWidth = 2f * d }
+    private val objectPathPaint = Paint(3).apply { color = 0xFFFFC247.toInt(); style = Paint.Style.STROKE; strokeWidth = 2f * d }
 
     fun setTouchStatus(value: String) { postInvalidateOnAnimation() }
     fun setBounds(r: RectF) { bounds.set(r); postInvalidateOnAnimation() }
-    fun updateFrame(n: Long, s: TableScanDiagnostics?, samples: Int = 0, sampling: Boolean = false, detectedBalls: List<BallCandidate> = emptyList()) {
+    fun updateFrame(n: Long, s: TableScanDiagnostics?, samples: Int = 0, sampling: Boolean = false, detectedBalls: List<BallCandidate> = emptyList(), aimGuide: AimGuide? = null) {
         frames = n
         scan = s
         datasetCount = samples
         datasetEnabled = sampling
         balls = detectedBalls
+        guide = aimGuide
         postInvalidateOnAnimation()
     }
 
@@ -69,6 +73,13 @@ class CaptureOverlayView(
                 BallKind.UNKNOWN -> 0xFFFFFFFF.toInt()
             }
             c.drawCircle(cx, cy, radius, ballPaint)
+        }
+        guide?.let { g ->
+            fun sx(x: Float) = (bounds.left + x * bounds.width()) * width
+            fun sy(y: Float) = (bounds.top + y * bounds.height()) * height
+            c.drawLine(sx(g.cueX), sy(g.cueY), sx(g.ghostX), sy(g.ghostY), cuePathPaint)
+            c.drawLine(sx(g.objectX), sy(g.objectY), sx(g.pocketX), sy(g.pocketY), objectPathPaint)
+            c.drawCircle(sx(g.ghostX), sy(g.ghostY), 7f * d, cuePathPaint)
         }
         val s = scan
         val status = when {
