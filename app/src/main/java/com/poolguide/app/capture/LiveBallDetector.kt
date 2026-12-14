@@ -172,6 +172,7 @@ object LiveBallDetector {
         var chromatic = 0
         var sampled = 0
         var centerWhite = 0
+        var centerDark = 0
         var centerSamples = 0
         val r = max(2, radius.toInt())
         val innerRadiusSquared = radius * radius * 0.78f
@@ -192,6 +193,7 @@ object LiveBallDetector {
                 if (dx * dx + dy * dy <= radius * radius * 0.16f) {
                     centerSamples++
                     if (hi >= 150 && hi - lo <= 105) centerWhite++
+                    if (hi <= 78) centerDark++
                 }
                 when {
                     hi >= 150 && hi - lo <= 105 -> white++
@@ -205,11 +207,12 @@ object LiveBallDetector {
         val darkRatio = dark.toFloat() / sampled
         val colorRatio = chromatic.toFloat() / sampled
         val centerWhiteRatio = if (centerSamples == 0) 0f else centerWhite.toFloat() / centerSamples
+        val centerDarkRatio = if (centerSamples == 0) 0f else centerDark.toFloat() / centerSamples
         return when {
-            // The black 8-ball has a distinctive white number medallion near its
-            // center. Require a predominantly dark shell plus a compact white
-            // central patch; a generic dark ball/shadow alone is not an 8-ball.
-            darkRatio >= 0.48f && centerWhiteRatio >= 0.30f -> BallKind.EIGHT
+            // Require the white medallion AND its dark printed centre mark.
+            // A central glare/reflection on another dark ball is not enough to
+            // promote it to the 8-ball; uncertainty remains DARK/UNKNOWN.
+            darkRatio >= 0.48f && centerWhiteRatio >= 0.30f && centerDarkRatio >= 0.04f -> BallKind.EIGHT
             // Check mixed white+colour before plain cue classification so a
             // stripe passing through the disk cannot be mistaken for the cue ball.
             whiteRatio >= 0.16f && colorRatio >= 0.12f -> BallKind.STRIPED
