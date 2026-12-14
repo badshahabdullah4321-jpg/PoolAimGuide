@@ -27,7 +27,9 @@ class LiveBallDetectorTest {
             if (dx * dx + dy * dy <= 9) pixels[y * 80 + x] = 0xffeeeeee.toInt()
         }
         pixels[30 * 80 + 40] = 0xff171717.toInt()
-        val detected = LiveBallDetector.detect(80, 60, pixels).single()
+        val detections = LiveBallDetector.detect(80, 60, pixels)
+        assertEquals("Unexpected detections: $detections", 1, detections.size)
+        val detected = detections.single()
         assertEquals(BallKind.EIGHT, detected.kind)
         assertTrue(detected.confidence >= 0.45f)
     }
@@ -40,7 +42,9 @@ class LiveBallDetectorTest {
             val dy = y - 30
             if (dx * dx + dy * dy <= 9) pixels[y * 80 + x] = 0xffeeeeee.toInt()
         }
-        assertEquals(BallKind.DARK, LiveBallDetector.detect(80, 60, pixels).single().kind)
+        val detections = LiveBallDetector.detect(80, 60, pixels)
+        assertEquals("Unexpected detections: $detections", 1, detections.size)
+        assertEquals(BallKind.DARK, detections.single().kind)
     }
 
     @Test fun keepsAnUnmarkedDarkObjectSeparateFromTheEightBall() {
@@ -51,19 +55,25 @@ class LiveBallDetectorTest {
     @Test fun cueBallRemainsCueWithoutAColoredStripe() {
         val pixels = ballImage(0xffeeeeee.toInt())
         pixels[30 * 80 + 40] = 0xff252525.toInt() // small shadow/mark, not a central medallion
-        assertEquals(BallKind.CUE, LiveBallDetector.detect(80, 60, pixels).single().kind)
+        val detections = LiveBallDetector.detect(80, 60, pixels)
+        assertEquals("Unexpected detections: $detections", 1, detections.size)
+        assertEquals(BallKind.CUE, detections.single().kind)
     }
 
     @Test fun distinguishesSolidAndStripedBalls() {
         val solid = ballImage(0xffd02030.toInt())
-        assertEquals(BallKind.SOLID, LiveBallDetector.detect(80, 60, solid).single().kind)
+        val solidDetections = LiveBallDetector.detect(80, 60, solid)
+        assertEquals("Unexpected solid detections: $solidDetections", 1, solidDetections.size)
+        assertEquals(BallKind.SOLID, solidDetections.single().kind)
 
         val striped = ballImage(0xffd02030.toInt())
         for (y in 26..33) for (x in 32..47) {
             val dx=x-40; val dy=y-30
             if (dx*dx+dy*dy<=64) striped[y*80+x]=0xffeeeeee.toInt()
         }
-        assertEquals(BallKind.STRIPED, LiveBallDetector.detect(80, 60, striped).single().kind)
+        val stripeDetections = LiveBallDetector.detect(80, 60, striped)
+        assertEquals("Unexpected stripe detections: $stripeDetections", 1, stripeDetections.size)
+        assertEquals(BallKind.STRIPED, stripeDetections.single().kind)
     }
 
     @Test fun detectsGreenSolidAgainstGreenFeltWhenItsShadeDiffers() {
