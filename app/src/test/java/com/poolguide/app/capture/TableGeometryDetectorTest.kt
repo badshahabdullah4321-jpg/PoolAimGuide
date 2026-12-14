@@ -62,6 +62,7 @@ class TableGeometryDetectorTest {
         val scan = TableGeometryDetector.diagnose(240, 140, frameWithTable(0xff287a38.toInt()))
         assertNotNull(scan.detection)
         assertTrue("Expected measurable horizontal and vertical edge evidence", scan.edgePercent > 0.1f)
+        assertTrue("Confidence must remain normalized", scan.detection!!.confidence in 0f..1f)
         assertTrue(scan.reason.startsWith("GEOMETRY CANDIDATE"))
     }
 
