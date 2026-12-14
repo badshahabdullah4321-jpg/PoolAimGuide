@@ -61,6 +61,42 @@ class BallTrackingAndAimTest {
         assertNotEquals(cueId, objectTrack.id)
     }
 
+    @Test fun trackerKeepsCueIdentityAcrossTwoBriefUnknownFramesOnly() {
+        val tracker = BallTracker(smoothing = 0f)
+        val cue = BallCandidate(0.40f, 0.50f, 0.02f, 0.95f, BallKind.CUE)
+        val id = tracker.update(listOf(cue)).single().id
+
+        val firstUnknown = tracker.update(listOf(cue.copy(kind = BallKind.UNKNOWN))).single()
+        assertEquals(id, firstUnknown.id)
+        assertEquals(BallKind.CUE, firstUnknown.ball.kind)
+
+        val secondUnknown = tracker.update(listOf(cue.copy(kind = BallKind.UNKNOWN))).single()
+        assertEquals(id, secondUnknown.id)
+        assertEquals(BallKind.CUE, secondUnknown.ball.kind)
+
+        val thirdUnknown = tracker.update(listOf(cue.copy(kind = BallKind.UNKNOWN))).single()
+        assertEquals(id, thirdUnknown.id)
+        assertEquals(BallKind.UNKNOWN, thirdUnknown.ball.kind)
+    }
+
+    @Test fun trackerKeepsEightBallIdentityAcrossBriefDarkOnlyFrames() {
+        val tracker = BallTracker(smoothing = 0f)
+        val eight = BallCandidate(0.60f, 0.50f, 0.02f, 0.92f, BallKind.EIGHT)
+        val id = tracker.update(listOf(eight)).single().id
+
+        val firstDark = tracker.update(listOf(eight.copy(kind = BallKind.DARK))).single()
+        assertEquals(id, firstDark.id)
+        assertEquals(BallKind.EIGHT, firstDark.ball.kind)
+
+        val secondDark = tracker.update(listOf(eight.copy(kind = BallKind.DARK))).single()
+        assertEquals(id, secondDark.id)
+        assertEquals(BallKind.EIGHT, secondDark.ball.kind)
+
+        val thirdDark = tracker.update(listOf(eight.copy(kind = BallKind.DARK))).single()
+        assertEquals(id, thirdDark.id)
+        assertEquals(BallKind.DARK, thirdDark.ball.kind)
+    }
+
     @Test fun plannerCreatesGhostBallAndPocketPath() {
         val balls = listOf(
             BallCandidate(0.20f, 0.50f, 0.025f, 0.95f, BallKind.CUE),
