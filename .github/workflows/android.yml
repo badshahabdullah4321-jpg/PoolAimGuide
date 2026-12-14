@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - rebuild/step-1-foundation
+      - work/ball-detection-stage
   workflow_dispatch:
 permissions:
   contents: write
