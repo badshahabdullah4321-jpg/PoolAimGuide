@@ -298,7 +298,7 @@ class CaptureService : Service() {
                             } else {
                                 val signature = trackedBalls.joinToString("|") {
                                     "${it.id}:${(it.ball.centerX * 10000).toInt()}:${(it.ball.centerY * 10000).toInt()}:${it.ball.kind}"
-                                } + "|$playerGroup|" + pocketLayout.anchors.joinToString(";") { "${(it.x * 10000).toInt()},${(it.y * 10000).toInt()}" }
+                                } + "|$playerGroup|ROI=${calibrationBounds.left},${calibrationBounds.top},${calibrationBounds.right},${calibrationBounds.bottom}|" + pocketLayout.anchors.joinToString(";") { "${(it.x * 10000).toInt()},${(it.y * 10000).toInt()}" }
                                 if (signature != lastPlanSignature) {
                                     latestAimGuide = AimPlanner.plan(
                                         trackedBalls.map { it.ball },
@@ -836,6 +836,7 @@ class CaptureService : Service() {
     private fun resetCalibration(){
         calibrationBounds.set(316f / 1600f, 171f / 720f, 1285f / 1600f, 654f / 720f)
         pocketLayout = PocketLayout.DEFAULT
+        lastPlanSignature = null
         saveCalibration()
         pocketLayout.save(this)
         overlayView?.setBounds(calibrationBounds)
