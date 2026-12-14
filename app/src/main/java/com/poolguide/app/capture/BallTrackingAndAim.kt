@@ -12,7 +12,10 @@ data class AimGuide(
     val objectY: Float,
     val pocketX: Float,
     val pocketY: Float,
-    val score: Float
+    val score: Float,
+    val bankX: Float? = null,
+    val bankY: Float? = null,
+    val shotType: String = "DIRECT"
 )
 
 /** Nearest-neighbour frame association with a short miss grace period. */
@@ -56,56 +59,155 @@ class BallTracker(
     fun reset() { tracks.clear(); nextId = 1 }
 }
 
-/** Deterministic direct-pocket ghost-ball guide; does not yet model collisions or banks. */
+/**
+ * Deterministic direct-pocket and one-cushion bank planner.
+ *
+ * Coordinates are normalized to the detected table ROI. This is geometric guidance,
+ * not a complete 8-ball rules engine: legal group/turn state and spin/power are not
+ * inferred here. The service must withhold guidance when ball identity is uncertain.
+ */
 object AimPlanner {
-    // Six pocket centers in normalized table coordinates.
     private val pockets = listOf(
         0f to 0f, 0.5f to 0f, 1f to 0f,
         0f to 1f, 0.5f to 1f, 1f to 1f
+    )
+
+    private data class ObjectRoute(
+        val pocketX: Float,
+        val pocketY: Float,
+        val bankX: Float?,
+        val bankY: Float?,
+        val length: Float,
+        val shotType: String
     )
 
     fun plan(balls: List<BallCandidate>, tableWidthPx: Float, tableHeightPx: Float): AimGuide? {
         val cue = balls.filter { it.kind == BallKind.CUE }.maxByOrNull { it.confidence } ?: return null
         val objects = balls.filter { it.kind != BallKind.CUE && it.confidence >= 0.45f }
         if (objects.isEmpty() || tableWidthPx <= 0f || tableHeightPx <= 0f) return null
+
         val radiusPx = cue.radius * tableWidthPx
         var best: AimGuide? = null
         for (obj in objects) {
-            if (hypot((obj.centerX-cue.centerX)*tableWidthPx, (obj.centerY-cue.centerY)*tableHeightPx) < radiusPx*2.1f) continue
+            val ox = obj.centerX * tableWidthPx
+            val oy = obj.centerY * tableHeightPx
+            val cueX = cue.centerX * tableWidthPx
+            val cueY = cue.centerY * tableHeightPx
+            if (hypot(ox - cueX, oy - cueY) < radiusPx * 2.1f) continue
+
             for ((px, py) in pockets) {
-                val ox = obj.centerX * tableWidthPx
-                val oy = obj.centerY * tableHeightPx
-                val dx = px * tableWidthPx - ox
-                val dy = py * tableHeightPx - oy
-                val length = hypot(dx, dy)
-                if (length < radiusPx * 3f) continue
-                val ux = dx / length
-                val uy = dy / length
-                val gx = (ox - ux * radiusPx * 2f) / tableWidthPx
-                val gy = (oy - uy * radiusPx * 2f) / tableHeightPx
-                if (gx !in 0f..1f || gy !in 0f..1f) continue
-                val cueX = cue.centerX * tableWidthPx
-                val cueY = cue.centerY * tableHeightPx
-                val ghostX = gx * tableWidthPx
-                val ghostY = gy * tableHeightPx
-                val blocked = balls.any { obstacle ->
-                    if (obstacle === cue || obstacle === obj) false
-                    else {
-                        val bx = obstacle.centerX * tableWidthPx
-                        val by = obstacle.centerY * tableHeightPx
-                        val clearance = radiusPx + obstacle.radius * tableWidthPx * 1.5f
-                        pointSegmentDistance(bx, by, cueX, cueY, ghostX, ghostY) < clearance ||
-                            pointSegmentDistance(bx, by, ox, oy, px * tableWidthPx, py * tableHeightPx) < clearance
-                    }
+                val pocketPx = px * tableWidthPx
+                val pocketPy = py * tableHeightPx
+                val directDx = pocketPx - ox
+                val directDy = pocketPy - oy
+                val directLength = hypot(directDx, directDy)
+                if (directLength >= radiusPx * 3f) {
+                    val direct = ObjectRoute(px, py, null, null, directLength, "DIRECT")
+                    best = chooseRoute(balls, cue, obj, direct, cueX, cueY, ox, oy, tableWidthPx, tableHeightPx, radiusPx, best)
                 }
-                if (blocked) continue
-                val cueDistance = hypot(ghostX-cueX, ghostY-cueY)
-                val score = cueDistance + length * 0.45f
-                val guide = AimGuide(cue.centerX,cue.centerY,gx,gy,obj.centerX,obj.centerY,px,py,score)
-                if (best == null || score < best!!.score) best = guide
+
+                for (rail in Rail.values()) {
+                    val contact = bankContact(ox, oy, pocketPx, pocketPy, tableWidthPx, tableHeightPx, rail)
+                        ?: continue
+                    val first = hypot(contact.first - ox, contact.second - oy)
+                    val second = hypot(pocketPx - contact.first, pocketPy - contact.second)
+                    if (first < radiusPx * 2f || second < radiusPx * 2f) continue
+                    val route = ObjectRoute(px, py, contact.first / tableWidthPx, contact.second / tableHeightPx,
+                        first + second, "BANK")
+                    best = chooseRoute(balls, cue, obj, route, cueX, cueY, ox, oy, tableWidthPx, tableHeightPx, radiusPx, best)
+                }
             }
         }
         return best
+    }
+
+    private enum class Rail { LEFT, RIGHT, TOP, BOTTOM }
+
+    /** Returns the rail contact point for a one-cushion reflected-pocket path. */
+    internal fun bankContact(
+        objectX: Float,
+        objectY: Float,
+        pocketX: Float,
+        pocketY: Float,
+        width: Float,
+        height: Float,
+        railName: String
+    ): Pair<Float, Float>? {
+        val rail = runCatching { Rail.valueOf(railName) }.getOrNull() ?: return null
+        return bankContact(objectX, objectY, pocketX, pocketY, width, height, rail)
+    }
+
+    private fun bankContact(
+        ox: Float, oy: Float, px: Float, py: Float, width: Float, height: Float, rail: Rail
+    ): Pair<Float, Float>? {
+        val reflectedX: Float
+        val reflectedY: Float
+        when (rail) {
+            Rail.LEFT -> { reflectedX = -px; reflectedY = py }
+            Rail.RIGHT -> { reflectedX = 2f * width - px; reflectedY = py }
+            Rail.TOP -> { reflectedX = px; reflectedY = -py }
+            Rail.BOTTOM -> { reflectedX = px; reflectedY = 2f * height - py }
+        }
+        val dx = reflectedX - ox
+        val dy = reflectedY - oy
+        val t = when (rail) {
+            Rail.LEFT -> if (kotlin.math.abs(dx) < 0.0001f) return null else -ox / dx
+            Rail.RIGHT -> if (kotlin.math.abs(dx) < 0.0001f) return null else (width - ox) / dx
+            Rail.TOP -> if (kotlin.math.abs(dy) < 0.0001f) return null else -oy / dy
+            Rail.BOTTOM -> if (kotlin.math.abs(dy) < 0.0001f) return null else (height - oy) / dy
+        }
+        if (t <= 0f || t >= 1f) return null
+        val x = ox + dx * t
+        val y = oy + dy * t
+        if (x !in 0f..width || y !in 0f..height) return null
+        return x to y
+    }
+
+    private fun chooseRoute(
+        balls: List<BallCandidate>, cue: BallCandidate, obj: BallCandidate, route: ObjectRoute,
+        cueX: Float, cueY: Float, ox: Float, oy: Float,
+        width: Float, height: Float, radiusPx: Float, currentBest: AimGuide?
+    ): AimGuide? {
+        val targetX = route.bankX?.times(width) ?: route.pocketX * width
+        val targetY = route.bankY?.times(height) ?: route.pocketY * height
+        val dx = targetX - ox
+        val dy = targetY - oy
+        val directionLength = hypot(dx, dy)
+        if (directionLength <= 0.001f) return currentBest
+        val ux = dx / directionLength
+        val uy = dy / directionLength
+        val ghostX = ox - ux * radiusPx * 2f
+        val ghostY = oy - uy * radiusPx * 2f
+        if (ghostX !in 0f..width || ghostY !in 0f..height) return currentBest
+
+        val pocketX = route.pocketX * width
+        val pocketY = route.pocketY * height
+        val bankX = route.bankX?.times(width)
+        val bankY = route.bankY?.times(height)
+        val blocked = balls.any { obstacle ->
+            if (obstacle === cue || obstacle === obj) false
+            else {
+                val bx = obstacle.centerX * width
+                val by = obstacle.centerY * height
+                val clearance = radiusPx + obstacle.radius * width * 1.5f
+                val cueBlocked = pointSegmentDistance(bx, by, cueX, cueY, ghostX, ghostY) < clearance
+                val firstObjectBlocked = pointSegmentDistance(bx, by, ox, oy, bankX ?: pocketX, bankY ?: pocketY) < clearance
+                val secondObjectBlocked = bankX != null && bankY != null &&
+                    pointSegmentDistance(bx, by, bankX, bankY, pocketX, pocketY) < clearance
+                cueBlocked || firstObjectBlocked || secondObjectBlocked
+            }
+        }
+        if (blocked) return currentBest
+
+        val cueDistance = hypot(ghostX - cueX, ghostY - cueY)
+        val bankPenalty = if (route.shotType == "BANK") hypot(width, height) * 0.12f else 0f
+        val score = cueDistance + route.length * 0.45f + bankPenalty
+        val guide = AimGuide(
+            cue.centerX, cue.centerY, ghostX / width, ghostY / height,
+            obj.centerX, obj.centerY, route.pocketX, route.pocketY, score,
+            route.bankX, route.bankY, route.shotType
+        )
+        return if (currentBest == null || score < currentBest.score) guide else currentBest
     }
 
     private fun pointSegmentDistance(px: Float, py: Float, ax: Float, ay: Float, bx: Float, by: Float): Float {
