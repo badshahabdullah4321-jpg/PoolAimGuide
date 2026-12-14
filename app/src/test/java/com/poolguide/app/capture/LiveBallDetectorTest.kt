@@ -135,6 +135,43 @@ class LiveBallDetectorTest {
         assertTrue(result.all { it.kind == BallKind.SOLID })
     }
 
+    @Test fun detectsAllFifteenBallsInATightlyPackedRack() {
+        val w = 160
+        val h = 120
+        val pixels = IntArray(w * h) { 0xff168040.toInt() }
+        val colors = listOf(
+            0xffd02030.toInt(), 0xffe6c52a.toInt(), 0xff2455d6.toInt(),
+            0xffe87922.toInt(), 0xff7a3db8.toInt(), 0xff39b54a.toInt()
+        )
+        val expectedCenters = mutableListOf<Pair<Int, Int>>()
+        for (row in 0 until 5) {
+            for (column in 0..row) {
+                val centerX = 80 + (column * 16) - (row * 8)
+                val centerY = 25 + row * 14
+                expectedCenters += centerX to centerY
+                val color = colors[(row * 5 + column) % colors.size]
+                for (y in centerY - 8..centerY + 8) for (x in centerX - 8..centerX + 8) {
+                    val dx = x - centerX
+                    val dy = y - centerY
+                    if (dx * dx + dy * dy <= 64) pixels[y * w + x] = color
+                }
+            }
+        }
+        val detections = LiveBallDetector.detect(w, h, pixels)
+        assertEquals("Rack detections: $detections", 15, detections.size)
+        expectedCenters.forEach { (expectedX, expectedY) ->
+            assertTrue(
+                "Missing rack ball near ($expectedX,$expectedY): $detections",
+                detections.any {
+                    kotlin.math.hypot(
+                        it.centerX * w - expectedX,
+                        it.centerY * h - expectedY
+                    ) < 3.5f
+                }
+            )
+        }
+    }
+
     private fun ballImage(color: Int): IntArray {
         val pixels = IntArray(80*60) { 0xff168040.toInt() }
         for (y in 22..38) for (x in 32..48) {
