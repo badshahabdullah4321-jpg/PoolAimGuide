@@ -456,7 +456,7 @@ class CaptureService : Service() {
         val roiH = roiBottom - roiTop
         // Preserve ball detail: at 320x160, balls can shrink below the detector's
         // minimum component diameter. A 2x downsample keeps roughly 480x240 ROI detail
-        // on the confirmed 1600x720 display while the detector remains capped at 4 Hz.
+        // on the confirmed 1600x720 display; the caller schedules detection adaptively.
         val scale = maxOf(1, minOf(2, maxOf(roiW / 480, roiH / 240)))
         val w = (roiW + scale - 1) / scale
         val h = (roiH + scale - 1) / scale
