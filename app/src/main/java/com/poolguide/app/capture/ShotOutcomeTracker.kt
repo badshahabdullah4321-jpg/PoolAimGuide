@@ -23,6 +23,7 @@ class ShotOutcomeTracker(
     private var baseline: Map<Int, BallCandidate>? = null
     private var previousFrame: Map<Int, BallCandidate>? = null
     private var movedIds = emptySet<Int>()
+    private val lastSeenBeforeDisappearance = mutableMapOf<Int, BallCandidate>()
     private var moving = false
     private var settledFrames = 0
 
@@ -40,6 +41,7 @@ class ShotOutcomeTracker(
             hypot(ball.centerX - old.centerX, ball.centerY - old.centerY) > movementThreshold
         }
         if (changed) {
+            (priorFrame.keys - current.keys).forEach { id -> priorFrame[id]?.let { lastSeenBeforeDisappearance[id] = it } }
             moving = true
             settledFrames = 0
             current.forEach { (id, fresh) ->
@@ -59,7 +61,7 @@ class ShotOutcomeTracker(
             val original = baseline.orEmpty()
             val disappeared = original.keys - current.keys
             val nearPocket = disappeared.filterTo(mutableSetOf()) { id ->
-                val lastSeen = priorFrame[id] ?: original[id] ?: return@filterTo false
+                val lastSeen = lastSeenBeforeDisappearance[id] ?: priorFrame[id] ?: original[id] ?: return@filterTo false
                 isNearPocket(lastSeen.centerX, lastSeen.centerY)
             }
             val cueDisappeared = nearPocket.any { original[it]?.kind == BallKind.CUE }
@@ -75,6 +77,7 @@ class ShotOutcomeTracker(
             moving = false
             settledFrames = 0
             movedIds = emptySet()
+            lastSeenBeforeDisappearance.clear()
             return outcome
         }
 
@@ -96,6 +99,7 @@ class ShotOutcomeTracker(
         baseline = null
         previousFrame = null
         movedIds = emptySet()
+        lastSeenBeforeDisappearance.clear()
         moving = false
         settledFrames = 0
     }
