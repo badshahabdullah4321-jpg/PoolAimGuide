@@ -333,38 +333,61 @@ class CaptureService : Service() {
         Log.i(CALIBRATION_TAG,"CALIBRATION_CONTROLS_ADDED count=${handleViews.size} capture=${captureWidth}x${captureHeight}")
     }
     private fun removeCalibrationHandles(){val wm=windowManager;handleViews.toList().forEach{try{wm?.removeView(it)}catch(_:Exception){}};handleViews.clear()}
-    private fun positionCalibrationHandles(){
-        val wm=windowManager?:return
-        val v=overlayView?:return
-        val origin=IntArray(2)
-        v.getLocationOnScreen(origin)
-        val w=v.width.takeIf{it>0}?:captureWidth
-        val h=v.height.takeIf{it>0}?:captureHeight
-        val left=origin[0]+(calibrationBounds.left*w).toInt()
-        val top=origin[1]+(calibrationBounds.top*h).toInt()
-        val right=origin[0]+(calibrationBounds.right*w).toInt()
-        val bottom=origin[1]+(calibrationBounds.bottom*h).toInt()
-        val centersX=intArrayOf((left+right)/2,right,(left+right)/2,left,(left+right)/2)
-        val centersY=intArrayOf(top,(top+bottom)/2,bottom,(top+bottom)/2,(top+bottom)/2)
-        handleViews.forEachIndexed{i,handle->
-            val lp=handle.layoutParams as? LayoutParams?:return@forEachIndexed
-            lp.x=centersX[i]-lp.width/2
-            lp.y=centersY[i]-lp.height/2
+    /**
+     * Keep all five touch targets aligned with the single visual frame geometry.
+     * The active drag window stays still until its gesture ends so Android does not
+     * cancel the pointer stream; the other four targets follow the live frame.
+     * Actual screen coordinates are measured and small inset-origin offsets corrected.
+     */
+    private fun positionCalibrationHandles(exceptIndex: Int = -1) {
+        val wm = windowManager ?: return
+        val view = overlayView ?: return
+        val origin = IntArray(2)
+        view.getLocationOnScreen(origin)
+        val width = view.width.takeIf { it > 0 } ?: captureWidth
+        val height = view.height.takeIf { it > 0 } ?: captureHeight
+        val left = origin[0] + (calibrationBounds.left * width).toInt()
+        val top = origin[1] + (calibrationBounds.top * height).toInt()
+        val right = origin[0] + (calibrationBounds.right * width).toInt()
+        val bottom = origin[1] + (calibrationBounds.bottom * height).toInt()
+        val centerX = intArrayOf((left + right) / 2, right, (left + right) / 2, left, (left + right) / 2)
+        val centerY = intArrayOf(top, (top + bottom) / 2, bottom, (top + bottom) / 2, (top + bottom) / 2)
+
+        handleViews.forEachIndexed { index, handle ->
+            if (index == exceptIndex) return@forEachIndexed
+            val params = handle.layoutParams as? LayoutParams ?: return@forEachIndexed
+            val expectedX = centerX[index] - params.width / 2
+            val expectedY = centerY[index] - params.height / 2
+            params.x = expectedX
+            params.y = expectedY
             try {
-                wm.updateViewLayout(handle,lp)
+                wm.updateViewLayout(handle, params)
                 handle.post {
                     val actual = IntArray(2)
                     handle.getLocationOnScreen(actual)
-                    val expectedX = centersX[i] - handle.width / 2
-                    val expectedY = centersY[i] - handle.height / 2
-                    Log.d(CALIBRATION_TAG,"HANDLE_POSITION control=${controlName(i)} expected=$expectedX,$expectedY actual=${actual[0]},${actual[1]} size=${handle.width}x${handle.height} overlayOrigin=${origin[0]},${origin[1]}")
+                    val correctionX = expectedX - actual[0]
+                    val correctionY = expectedY - actual[1]
+                    if ((correctionX != 0 || correctionY != 0) &&
+                        kotlin.math.abs(correctionX) <= 96 && kotlin.math.abs(correctionY) <= 96
+                    ) {
+                        val corrected = handle.layoutParams as? LayoutParams
+                        if (corrected != null) {
+                            corrected.x += correctionX
+                            corrected.y += correctionY
+                            try {
+                                wm.updateViewLayout(handle, corrected)
+                            } catch (error: Exception) {
+                                Log.w(CALIBRATION_TAG, "HANDLE_OFFSET_CORRECTION_FAILED control=${controlName(index)}", error)
+                            }
+                        }
+                    }
+                    Log.d(CALIBRATION_TAG, "HANDLE_POSITION control=${controlName(index)} expected=$expectedX,$expectedY actual=${actual[0]},${actual[1]} correction=$correctionX,$correctionY size=${handle.width}x${handle.height} overlayOrigin=${origin[0]},${origin[1]}")
                 }
-            } catch(e:Exception) {
-                Log.w(CALIBRATION_TAG,"HANDLE_LAYOUT_FAILED control=${controlName(i)}",e)
+            } catch (error: Exception) {
+                Log.w(CALIBRATION_TAG, "HANDLE_LAYOUT_FAILED control=${controlName(index)}", error)
             }
         }
     }
-
     private fun controlName(index:Int)=when(index){
         0->"TOP";1->"RIGHT";2->"BOTTOM";3->"LEFT";else->"MOVE"
     }
@@ -419,6 +442,9 @@ class CaptureService : Service() {
                     val dx=e.rawX-downRawX
                     val dy=e.rawY-downRawY
                     updateCorner(edge,downBounds,dx,dy)
+                    // Keep the remaining grab targets attached to the live frame. The active
+                    // target stays stationary until ACTION_UP so Android keeps this gesture.
+                    positionCalibrationHandles(exceptIndex = edge)
                     overlayView?.setTouchStatus("TOUCH MOVE: ${controlName(edge)} raw=${e.rawX.toInt()},${e.rawY.toInt()} delta=${dx.toInt()},${dy.toInt()}")
                     return true
                 }
