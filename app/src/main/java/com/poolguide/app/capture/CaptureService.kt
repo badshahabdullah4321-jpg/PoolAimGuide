@@ -731,6 +731,7 @@ class CaptureService : Service() {
         val next=CalibrationGeometry.applyDrag(startFrame,control,dxPx/w,dyPx/h)
         calibrationBounds.set(next.left,next.top,next.right,next.bottom)
         v.setBounds(calibrationBounds)
+        positionPocketHandles()
         val px=CalibrationGeometry.normalizedToPixels(next,v.width,v.height)
         Log.d(CALIBRATION_TAG,"FRAME_UPDATE control=$control deltaPx=$dxPx,$dyPx bounds=${px[0]},${px[1]},${px[2]},${px[3]} size=${px[4]}x${px[5]} overlay=${v.width}x${v.height}")
     }
