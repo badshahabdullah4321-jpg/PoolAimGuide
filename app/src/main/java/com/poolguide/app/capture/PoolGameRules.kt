@@ -1,0 +1,109 @@
+package com.poolguide.app.capture
+
+enum class TableGroup { SOLIDS, STRIPES }
+enum class RuleResult { CONTINUE_TURN, SWITCH_TURN, FOUL, WIN, LOSS, NEEDS_CALL }
+
+data class GameState(
+    val activePlayer: Int = 0,
+    val groups: Map<Int, TableGroup> = emptyMap(),
+    val remainingSolids: Int = 7,
+    val remainingStripes: Int = 7,
+    val gameOver: Boolean = false
+) {
+    init {
+        require(activePlayer in 0..1)
+        require(remainingSolids in 0..7 && remainingStripes in 0..7)
+        require(groups.keys.all { it in 0..1 })
+    }
+}
+
+data class ShotFacts(
+    val firstContact: BallKind?,
+    val pocketed: Set<BallKind> = emptySet(),
+    val cueScratch: Boolean = false,
+    val eightPocketed: Boolean = false,
+    val calledPocketMatched: Boolean? = null,
+    val isBreak: Boolean = false
+)
+
+data class RuleDecision(
+    val result: RuleResult,
+    val nextState: GameState,
+    val reason: String,
+    val foul: Boolean = false
+)
+
+/**
+ * Deterministic eight-ball rules evaluator. It evaluates observed shot facts;
+ * it does not pretend that screen pixels alone have already identified first
+ * contact, a called pocket, or the player's turn.
+ */
+object PoolGameRules {
+    fun evaluate(state: GameState, shot: ShotFacts): RuleDecision {
+        if (state.gameOver) return RuleDecision(RuleResult.NEEDS_CALL, state, "Game is already over.")
+        val player = state.activePlayer
+        val opponent = 1 - player
+        val assigned = state.groups[player]
+        val ownRemaining = when (assigned) {
+            TableGroup.SOLIDS -> state.remainingSolids
+            TableGroup.STRIPES -> state.remainingStripes
+            null -> 7
+        }
+        val legalFirst = when {
+            shot.isBreak -> shot.firstContact != null && shot.firstContact != BallKind.CUE
+            assigned == null -> shot.firstContact != null &&
+                shot.firstContact != BallKind.CUE && shot.firstContact != BallKind.EIGHT
+            ownRemaining > 0 -> when (assigned) {
+                TableGroup.SOLIDS -> shot.firstContact == BallKind.SOLID
+                TableGroup.STRIPES -> shot.firstContact == BallKind.STRIPED
+                null -> false
+            }
+            else -> shot.firstContact == BallKind.EIGHT
+        }
+        if (shot.cueScratch) {
+            val next = state.copy(activePlayer = opponent)
+            return RuleDecision(RuleResult.FOUL, next, "Cue-ball scratch: turn passes to opponent.", true)
+        }
+        if (!legalFirst) {
+            val next = state.copy(activePlayer = opponent)
+            return RuleDecision(RuleResult.FOUL, next, "Wrong first contact or no object-ball contact.", true)
+        }
+
+        if (shot.eightPocketed || BallKind.EIGHT in shot.pocketed) {
+            val cleared = assigned != null && ownRemaining == 0
+            val called = shot.calledPocketMatched == true
+            val won = cleared && called && !shot.cueScratch
+            val next = state.copy(gameOver = true)
+            return RuleDecision(
+                if (won) RuleResult.WIN else RuleResult.LOSS,
+                next,
+                if (won) "Eight-ball legally pocketed in the called pocket."
+                else "Eight-ball pocketed before clearing the group or without a matching called pocket."
+            )
+        }
+
+        var next = state
+        if (assigned == null && !shot.isBreak) {
+            val groupPocketed = shot.pocketed.firstOrNull {
+                it == BallKind.SOLID || it == BallKind.STRIPED
+            }
+            if (groupPocketed != null) {
+                val own = if (groupPocketed == BallKind.SOLID) TableGroup.SOLIDS else TableGroup.STRIPES
+                next = next.copy(groups = next.groups + (player to own), groups = next.groups + (opponent to if (own == TableGroup.SOLIDS) TableGroup.STRIPES else TableGroup.SOLIDS))
+            }
+        }
+        val solids = (next.remainingSolids - shot.pocketed.count { it == BallKind.SOLID }).coerceAtLeast(0)
+        val stripes = (next.remainingStripes - shot.pocketed.count { it == BallKind.STRIPED }).coerceAtLeast(0)
+        next = next.copy(remainingSolids = solids, remainingStripes = stripes)
+        val pocketedOwn = when (next.groups[player]) {
+            TableGroup.SOLIDS -> shot.pocketed.any { it == BallKind.SOLID }
+            TableGroup.STRIPES -> shot.pocketed.any { it == BallKind.STRIPED }
+            null -> shot.pocketed.any { it == BallKind.SOLID || it == BallKind.STRIPED }
+        }
+        return if (pocketedOwn) {
+            RuleDecision(RuleResult.CONTINUE_TURN, next, "A legal object ball was pocketed; player retains turn.")
+        } else {
+            RuleDecision(RuleResult.SWITCH_TURN, next.copy(activePlayer = opponent), "No legal group ball pocketed; turn passes.")
+        }
+    }
+}
