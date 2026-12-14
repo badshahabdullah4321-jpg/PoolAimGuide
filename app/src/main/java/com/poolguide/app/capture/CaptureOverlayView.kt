@@ -5,9 +5,12 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
 import android.view.View
-import java.util.Locale
 
-/** Transparent, non-touchable diagnostics panel. The calibrated ROI is internal; no frame is drawn. */
+/**
+ * Compact, non-touchable status chip.
+ * It is kept in the top system-bar area, above the calibrated table ROI,
+ * so it does not cover rails, pockets, or balls.
+ */
 class CaptureOverlayView(
     context: Context,
     initial: RectF,
@@ -18,7 +21,11 @@ class CaptureOverlayView(
 ) : View(context) {
     private val d = resources.displayMetrics.density
     private val panel = Paint(3).apply { color = 0xD9101820.toInt() }
-    private val text = Paint(3).apply { color = -1; textSize = 12f * d }
+    private val text = Paint(3).apply {
+        color = -1
+        textSize = 10f * d
+        typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+    }
     private val bounds = RectF(initial)
     @Volatile private var frames = 0L
     @Volatile private var scan: TableScanDiagnostics? = null
@@ -33,19 +40,24 @@ class CaptureOverlayView(
 
     override fun onDraw(c: Canvas) {
         super.onDraw(c)
-        val left = (bounds.left * captureWidth).toInt()
-        val top = (bounds.top * captureHeight).toInt()
-        val right = (bounds.right * captureWidth).toInt()
-        val bottom = (bounds.bottom * captureHeight).toInt()
-        c.drawRoundRect(RectF(10f*d, 18f*d, 410f*d, 184f*d), 8f*d, 8f*d, panel)
-        c.drawText("POOLAIMGUIDE • FIXED TABLE REGION", 18f*d, 40f*d, text)
-        c.drawText("Capture: ${captureWidth} x ${captureHeight} px • ${if (orientation == 2) "LANDSCAPE" else "PORTRAIT"} • ${densityDpi} dpi", 18f*d, 63f*d, text)
-        c.drawText("ROI: LEFT $left  TOP $top  RIGHT $right  BOTTOM $bottom", 18f*d, 86f*d, text)
-        c.drawText("Region: ${right-left} x ${bottom-top} px • Frames: $frames", 18f*d, 109f*d, text)
+        // 164dp x 32dp chip at the top-left. At the fixed 1600x720 layout
+        // its bottom remains above the ROI's 171px top boundary.
+        val left = 8f * d
+        val top = 6f * d
+        val right = 172f * d
+        val bottom = 38f * d
+        c.drawRoundRect(RectF(left, top, right, bottom), 7f * d, 7f * d, panel)
+
         val s = scan
-        val line = if (s == null) "Geometry scan waiting…" else
-            String.format(Locale.US, "%s • edge %.1f%%", s.reason, s.edgePercent)
-        c.drawText(line, 18f*d, 132f*d, text)
-        c.drawText("Fixed ROI active • no manual frame adjustment", 18f*d, 155f*d, text)
+        val status = when {
+            s == null -> "STARTING TABLE SCAN"
+            s.reason.startsWith("STABLE GEOMETRY") -> "TABLE GEOMETRY STABLE"
+            s.reason.startsWith("VERIFYING") -> {
+                val progress = Regex("""VERIFYING (\\d+/\\d+)""").find(s.reason)?.groupValues?.get(1) ?: "0/6"
+                "CHECKING TABLE  $progress"
+            }
+            else -> "SEARCHING TABLE  0/6"
+        }
+        c.drawText(status, left + 9f * d, top + 21f * d, text)
     }
 }
