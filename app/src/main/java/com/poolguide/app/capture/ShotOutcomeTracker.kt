@@ -66,7 +66,7 @@ class ShotOutcomeTracker(
             val disappeared = original.keys - current.keys
             val nearPocket = disappeared.filterTo(mutableSetOf()) { id ->
                 val lastSeen = lastSeenBeforeDisappearance[id] ?: priorFrame[id] ?: original[id] ?: return@filterTo false
-                isNearPocket(lastSeen.centerX, lastSeen.centerY, pocketLayout)
+                isNearPocket(lastSeen.centerX, lastSeen.centerY, lastSeen.radius, pocketLayout)
             }
             val cueDisappeared = nearPocket.any { original[it]?.kind == BallKind.CUE }
             val objectDisappeared = nearPocket.any { original[it]?.kind != BallKind.CUE }
@@ -90,8 +90,8 @@ class ShotOutcomeTracker(
         return ShotOutcome(ShotOutcomeKind.NONE)
     }
 
-    private fun isNearPocket(x: Float, y: Float, layout: PocketLayout): Boolean =
-        layout.nearestPocketDistance(x, y) <= 0.085f
+    private fun isNearPocket(x: Float, y: Float, radius: Float, layout: PocketLayout): Boolean =
+        layout.nearestPocketDistance(x, y) <= maxOf(0.06f, radius * 2.8f)
 
     fun reset() {
         baseline = null
