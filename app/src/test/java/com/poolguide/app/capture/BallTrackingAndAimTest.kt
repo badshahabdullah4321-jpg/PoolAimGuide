@@ -121,6 +121,24 @@ class BallTrackingAndAimTest {
         assertEquals(88.235f, path[2].second, 0.05f)
     }
 
+
+    @Test fun calculatesFourCushionPathAcrossUnfoldedTableTiles() {
+        val path = AimPlanner.fourRailContactForTest(
+            50f, 50f, 20f, 80f, 100f, 100f,
+            listOf("BOTTOM", "RIGHT", "TOP", "LEFT")
+        )
+        assertNotNull(path)
+        assertEquals(4, path!!.size)
+        assertEquals(86.9565f, path[0].first, 0.05f)
+        assertEquals(100f, path[0].second, 0.02f)
+        assertEquals(100f, path[1].first, 0.02f)
+        assertEquals(82.3529f, path[1].second, 0.05f)
+        assertEquals(39.1304f, path[2].first, 0.05f)
+        assertEquals(0f, path[2].second, 0.02f)
+        assertEquals(0f, path[3].first, 0.02f)
+        assertEquals(52.9412f, path[3].second, 0.05f)
+    }
+
     @Test fun rejectsThreeCushionSequenceThatDoesNotMatchUnfoldedPath() {
         assertNull(AimPlanner.threeRailContactForTest(
             50f, 50f, 20f, 80f, 100f, 100f,
