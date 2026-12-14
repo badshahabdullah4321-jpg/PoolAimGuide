@@ -51,21 +51,16 @@ class CaptureOverlayView(
 
     override fun onDraw(c: Canvas) {
         super.onDraw(c)
-        // 164dp x 32dp chip at the top-left. At the fixed 1600x720 layout
-        // its bottom remains above the ROI's 171px top boundary.
         val left = 8f * d
         val top = 6f * d
         val right = 172f * d
         val bottom = 38f * d
         c.drawRoundRect(RectF(left, top, right, bottom), 7f * d, 7f * d, panel)
 
-        // Draw live ball candidate outlines within the calibrated ROI.
-        val roiW = bounds.width()
-        val roiH = bounds.height()
         balls.forEach { ball ->
             val cx = (bounds.left + ball.centerX * bounds.width()) * width
             val cy = (bounds.top + ball.centerY * bounds.height()) * height
-            val radius = (ball.radius * roiW * width).coerceIn(5f * d, 30f * d)
+            val radius = (ball.radius * bounds.width() * width).coerceIn(5f * d, 30f * d)
             ballPaint.color = when (ball.kind) {
                 BallKind.CUE -> 0xFF35D8FF.toInt()
                 BallKind.EIGHT -> 0xFFFFD54F.toInt()
@@ -80,7 +75,13 @@ class CaptureOverlayView(
             fun sx(x: Float) = (bounds.left + x * bounds.width()) * width
             fun sy(y: Float) = (bounds.top + y * bounds.height()) * height
             c.drawLine(sx(g.cueX), sy(g.cueY), sx(g.ghostX), sy(g.ghostY), cuePathPaint)
-            c.drawLine(sx(g.objectX), sy(g.objectY), sx(g.pocketX), sy(g.pocketY), objectPathPaint)
+            if (g.bankX != null && g.bankY != null) {
+                c.drawLine(sx(g.objectX), sy(g.objectY), sx(g.bankX), sy(g.bankY), objectPathPaint)
+                c.drawLine(sx(g.bankX), sy(g.bankY), sx(g.pocketX), sy(g.pocketY), objectPathPaint)
+                c.drawCircle(sx(g.bankX), sy(g.bankY), 5f * d, objectPathPaint)
+            } else {
+                c.drawLine(sx(g.objectX), sy(g.objectY), sx(g.pocketX), sy(g.pocketY), objectPathPaint)
+            }
             c.drawCircle(sx(g.ghostX), sy(g.ghostY), 7f * d, cuePathPaint)
         }
         val s = scan
@@ -95,7 +96,7 @@ class CaptureOverlayView(
         }
         val displayStatus = when {
             datasetEnabled -> "DATASET  $datasetCount/200"
-            guide != null -> "AIM GUIDE ACTIVE  •  ${balls.size} CANDIDATES"
+            guide != null -> "${guide!!.shotType} AIM GUIDE  •  ${balls.size} BALLS"
             balls.isNotEmpty() -> "BALL CANDIDATES  ${balls.size}"
             else -> status
         }
