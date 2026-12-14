@@ -90,10 +90,12 @@ class BallTracker(
             // Keep a previously strong cue/8 identity through at most two
             // brief UNKNOWN frames (glare, animation or compression). Never
             // transfer those identities to a positively classified object.
-            val retainSpecialIdentity = fresh.kind == BallKind.UNKNOWN &&
+            val uncertainSpecialFrame = fresh.kind == BallKind.UNKNOWN ||
+                (old.kind == BallKind.EIGHT && fresh.kind == BallKind.DARK)
+            val retainSpecialIdentity = uncertainSpecialFrame &&
                 (old.kind == BallKind.CUE || old.kind == BallKind.EIGHT) &&
                 track.uncertainIdentityFrames < 2
-            if (fresh.kind == BallKind.UNKNOWN) track.uncertainIdentityFrames++
+            if (uncertainSpecialFrame) track.uncertainIdentityFrames++
             else track.uncertainIdentityFrames = 0
             track.ball = fresh.copy(
                 centerX = old.centerX * smoothing + fresh.centerX * (1f - smoothing),
