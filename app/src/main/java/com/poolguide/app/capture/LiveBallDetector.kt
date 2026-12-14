@@ -13,7 +13,7 @@ data class BallCandidate(
     val kind: BallKind
 )
 
-enum class BallKind { CUE, DARK, SOLID, STRIPED, COLORED, UNKNOWN }
+enum class BallKind { CUE, EIGHT, DARK, SOLID, STRIPED, COLORED, UNKNOWN }
 
 /**
  * Lightweight table-ball detector for the RGBA frame copied by CaptureService.
@@ -102,6 +102,8 @@ object LiveBallDetector {
         var dark = 0
         var chromatic = 0
         var sampled = 0
+        var centerWhite = 0
+        var centerSamples = 0
         val r = max(2, radius.toInt())
         val innerRadiusSquared = radius * radius * 0.78f
         for (y in max(0, cy.toInt() - r)..min(h - 1, cy.toInt() + r)) {
@@ -119,6 +121,10 @@ object LiveBallDetector {
                 val felt = hue in 72f..174f && green >= red * 0.88f && green >= blue * 0.88f
                 if (felt) continue
                 sampled++
+                if (dx * dx + dy * dy <= radius * radius * 0.16f) {
+                    centerSamples++
+                    if (hi >= 150 && hi - lo <= 105) centerWhite++
+                }
                 when {
                     hi >= 150 && hi - lo <= 105 -> white++
                     hi <= 78 -> dark++
@@ -130,9 +136,14 @@ object LiveBallDetector {
         val whiteRatio = white.toFloat() / sampled
         val darkRatio = dark.toFloat() / sampled
         val colorRatio = chromatic.toFloat() / sampled
+        val centerWhiteRatio = if (centerSamples == 0) 0f else centerWhite.toFloat() / centerSamples
         return when {
-            // Check mixed white+colour first: a stripe crossing the disk can cover
-            // most of its center, but it is not a plain cue ball.
+            // The black 8-ball has a distinctive white number medallion near its
+            // center. Require a predominantly dark shell plus a compact white
+            // central patch; a generic dark ball/shadow alone is not an 8-ball.
+            darkRatio >= 0.48f && centerWhiteRatio >= 0.30f -> BallKind.EIGHT
+            // Check mixed white+colour before plain cue classification so a
+            // stripe passing through the disk cannot be mistaken for the cue ball.
             whiteRatio >= 0.16f && colorRatio >= 0.12f -> BallKind.STRIPED
             whiteRatio >= 0.58f && darkRatio < 0.18f -> BallKind.CUE
             darkRatio >= 0.55f -> BallKind.DARK
