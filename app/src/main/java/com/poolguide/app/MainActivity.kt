@@ -47,14 +47,14 @@ class MainActivity : Activity() {
             text = "Show / adjust green frame"
             setOnClickListener {
                 startService(Intent(this@MainActivity, CaptureService::class.java).setAction(CaptureService.ACTION_CALIBRATE))
-                status.text = "FRAME ACTIVE\n\nDrag the GREEN frame edges to resize it, or drag the centre MOVE control to move it. Game touches outside the narrow controls pass through. No coordinates are saved."
+                status.text = "FRAME ACTIVE\n\nDrag the green TOP/RIGHT/BOTTOM/LEFT bars to resize, or the centre MOVE control to move the frame. Live touch and pixel-coordinate diagnostics appear on the overlay. Calibration is not saved on the phone."
             }
         }
         val resetButton = Button(this).apply {
             text = "Reset frame to default"
             setOnClickListener {
                 startService(Intent(this@MainActivity, CaptureService::class.java).setAction(CaptureService.ACTION_RESET_CALIBRATION))
-                status.text = "Default frame restored. Adjust the four yellow handles."
+                status.text = "Default frame restored. Adjust the green frame edges."
             }
         }
         val stopButton = Button(this).apply {
