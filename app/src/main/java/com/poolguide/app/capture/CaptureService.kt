@@ -49,6 +49,7 @@ class CaptureService : Service() {
     private var latestBalls: List<BallCandidate> = emptyList()
     private var trackedBalls: List<TrackedBall> = emptyList()
     private val ballTracker = BallTracker()
+    private val ballMotionMonitor = BallMotionMonitor()
     private var latestAimGuide: AimGuide? = null
     private val detectionStabilizer = TableDetectionStabilizer(requiredFrames = 6, coordinateTolerance = 0.045f)
     private val datasetSampler by lazy { DatasetFrameSampler(this) }
@@ -248,21 +249,23 @@ class CaptureService : Service() {
                             // This remains a candidate scan, not an automatic CONFIRMED gate.
                             latestScan = detectionStabilizer.update(detectTable(image))
                         }
-                        if (aiEnabled && now - lastBallDetectionAt >= 250L) {
+                        if (aiEnabled && now - lastBallDetectionAt >= 100L) {
                             lastBallDetectionAt = now
                             latestBalls = detectBalls(image)
                             trackedBalls = ballTracker.update(latestBalls)
-                            latestAimGuide = AimPlanner.plan(
+                            val ballsSettled = ballMotionMonitor.update(trackedBalls)
+                            latestAimGuide = if (ballsSettled) AimPlanner.plan(
                                 trackedBalls.map { it.ball },
                                 calibrationBounds.width() * image.width,
                                 calibrationBounds.height() * image.height
-                            )
+                            ) else null
                         }
                         if (!aiEnabled) {
                             latestScan = null
                             latestBalls = emptyList()
                             trackedBalls = emptyList()
                             latestAimGuide = null
+                            ballMotionMonitor.reset()
                         }
                         val sampleCount = datasetSampler.sample(image, calibrationBounds, now)
                         overlayView?.updateFrame(frameCount, latestScan, sampleCount, datasetSampler.isEnabled, trackedBalls.map { it.ball }, latestAimGuide)
@@ -485,6 +488,7 @@ class CaptureService : Service() {
         aiEnabled = enabled
         lastDetectionAt = 0L
         lastBallDetectionAt = 0L
+        ballMotionMonitor.reset()
         if (!enabled) {
             latestScan = null
             latestBalls = emptyList()
