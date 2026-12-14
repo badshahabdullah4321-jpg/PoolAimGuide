@@ -145,7 +145,8 @@ object LiveBallDetector {
             // Check mixed white+colour before plain cue classification so a
             // stripe passing through the disk cannot be mistaken for the cue ball.
             whiteRatio >= 0.16f && colorRatio >= 0.12f -> BallKind.STRIPED
-            whiteRatio >= 0.58f && darkRatio < 0.18f -> BallKind.CUE
+            whiteRatio >= 0.58f && centerWhiteRatio >= 0.55f &&
+                darkRatio < 0.18f && colorRatio < 0.12f -> BallKind.CUE
             darkRatio >= 0.55f -> BallKind.DARK
             colorRatio >= 0.42f -> BallKind.SOLID
             colorRatio >= 0.22f -> BallKind.COLORED
