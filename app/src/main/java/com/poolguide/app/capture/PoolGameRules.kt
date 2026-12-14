@@ -8,12 +8,14 @@ data class GameState(
     val groups: Map<Int, TableGroup> = emptyMap(),
     val remainingSolids: Int = 7,
     val remainingStripes: Int = 7,
-    val gameOver: Boolean = false
+    val gameOver: Boolean = false,
+    val ballInHandFor: Int? = null
 ) {
     init {
         require(activePlayer in 0..1)
         require(remainingSolids in 0..7 && remainingStripes in 0..7)
         require(groups.keys.all { it in 0..1 })
+        require(ballInHandFor == null || ballInHandFor in 0..1)
     }
 }
 
@@ -23,7 +25,8 @@ data class ShotFacts(
     val cueScratch: Boolean = false,
     val eightPocketed: Boolean = false,
     val calledPocketMatched: Boolean? = null,
-    val isBreak: Boolean = false
+    val isBreak: Boolean = false,
+    val railContactsAfterFirst: Int = 0
 )
 
 data class RuleDecision(
@@ -60,6 +63,13 @@ object PoolGameRules {
             }
             else -> shot.firstContact == BallKind.EIGHT
         }
+        if (shot.isBreak && (shot.eightPocketed || BallKind.EIGHT in shot.pocketed)) {
+            return RuleDecision(
+                RuleResult.NEEDS_CALL,
+                state,
+                "Eight-ball pocketed on the break: apply the table's agreed re-spot or re-rack rule."
+            )
+        }
         if (shot.eightPocketed || BallKind.EIGHT in shot.pocketed) {
             val cleared = assigned != null && ownRemaining == 0
             if (cleared && !shot.cueScratch && shot.firstContact == BallKind.EIGHT &&
@@ -77,15 +87,28 @@ object PoolGameRules {
             )
         }
         if (shot.cueScratch) {
-            val next = state.copy(activePlayer = opponent)
-            return RuleDecision(RuleResult.FOUL, next, "Cue-ball scratch: turn passes to opponent.", true)
+            val next = state.copy(activePlayer = opponent, ballInHandFor = opponent)
+            return RuleDecision(RuleResult.FOUL, next, "Cue-ball scratch: turn passes to opponent with ball in hand.", true)
         }
         if (!legalFirst) {
-            val next = state.copy(activePlayer = opponent)
+            val next = state.copy(activePlayer = opponent, ballInHandFor = opponent)
             return RuleDecision(RuleResult.FOUL, next, "Wrong first contact or no object-ball contact.", true)
         }
+        val anyObjectPocketed = shot.pocketed.isNotEmpty() || shot.eightPocketed
+        val legalBreakResult = !shot.isBreak || anyObjectPocketed || shot.railContactsAfterFirst >= 4
+        val legalNormalResult = shot.isBreak || anyObjectPocketed || shot.railContactsAfterFirst >= 1
+        if (!legalBreakResult || !legalNormalResult) {
+            val next = state.copy(activePlayer = opponent, ballInHandFor = opponent)
+            return RuleDecision(
+                RuleResult.FOUL,
+                next,
+                if (shot.isBreak) "Illegal break: no ball pocketed and fewer than four object balls reached a rail."
+                else "No ball was pocketed and no ball reached a rail after first contact.",
+                true
+            )
+        }
 
-        var next = state
+        var next = state.copy(ballInHandFor = null)
         if (assigned == null && !shot.isBreak) {
             val groupPocketed = shot.pocketed.firstOrNull {
                 it == BallKind.SOLID || it == BallKind.STRIPED
@@ -109,7 +132,7 @@ object PoolGameRules {
         return if (pocketedOwn) {
             RuleDecision(RuleResult.CONTINUE_TURN, next, "A legal object ball was pocketed; player retains turn.")
         } else {
-            RuleDecision(RuleResult.SWITCH_TURN, next.copy(activePlayer = opponent), "No legal group ball pocketed; turn passes.")
+            RuleDecision(RuleResult.SWITCH_TURN, next.copy(activePlayer = opponent, ballInHandFor = null), "No legal group ball pocketed; turn passes.")
         }
     }
 }
