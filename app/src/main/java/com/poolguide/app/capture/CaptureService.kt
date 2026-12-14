@@ -41,7 +41,9 @@ class CaptureService : Service() {
     private var captureHandler: Handler? = null
     private var frameCount = 0L
     private var lastDetectionAt = 0L
+    private var lastBallDetectionAt = 0L
     private var latestScan: TableScanDiagnostics? = null
+    private var latestBalls: List<BallCandidate> = emptyList()
     private val detectionStabilizer = TableDetectionStabilizer(requiredFrames = 6, coordinateTolerance = 0.045f)
     private val datasetSampler by lazy { DatasetFrameSampler(this) }
     @Volatile private var stopping = false
@@ -240,8 +242,12 @@ class CaptureService : Service() {
                             // This remains a candidate scan, not an automatic CONFIRMED gate.
                             latestScan = detectionStabilizer.update(detectTable(image))
                         }
+                        if (now - lastBallDetectionAt >= 100L) {
+                            lastBallDetectionAt = now
+                            latestBalls = detectBalls(image)
+                        }
                         val sampleCount = datasetSampler.sample(image, calibrationBounds, now)
-                        overlayView?.updateFrame(frameCount, latestScan, sampleCount, datasetSampler.isEnabled)
+                        overlayView?.updateFrame(frameCount, latestScan, sampleCount, datasetSampler.isEnabled, latestBalls)
                         if (frameCount == 1L || frameCount % 120L == 0L) {
                             Log.d(TAG, "Captured frame=$frameCount size=${image.width}x${image.height} scan=${latestScan?.reason} edge=${latestScan?.edgePercent}")
                         }
@@ -357,6 +363,34 @@ class CaptureService : Service() {
                 "FIXED ROI ACTIVE • EDGE SCAN: ${scan.reason}"
             }
         )
+    }
+
+    /** Detect candidate balls from a downsampled copy of the confirmed fixed table ROI. */
+    private fun detectBalls(image: Image): List<BallCandidate> {
+        val plane = image.planes.firstOrNull() ?: return emptyList()
+        val buffer = plane.buffer
+        val roiLeft = (calibrationBounds.left * image.width).toInt().coerceIn(0, image.width - 1)
+        val roiTop = (calibrationBounds.top * image.height).toInt().coerceIn(0, image.height - 1)
+        val roiRight = (calibrationBounds.right * image.width).toInt().coerceIn(roiLeft + 1, image.width)
+        val roiBottom = (calibrationBounds.bottom * image.height).toInt().coerceIn(roiTop + 1, image.height)
+        val roiW = roiRight - roiLeft
+        val roiH = roiBottom - roiTop
+        val scale = maxOf(1, maxOf(roiW / 640, roiH / 320))
+        val w = (roiW + scale - 1) / scale
+        val h = (roiH + scale - 1) / scale
+        val pixels = IntArray(w * h)
+        val rowStride = plane.rowStride
+        val pixelStride = plane.pixelStride
+        for (y in 0 until h) for (x in 0 until w) {
+            val sx = minOf(roiRight - 1, roiLeft + x * scale)
+            val sy = minOf(roiBottom - 1, roiTop + y * scale)
+            val offset = sy * rowStride + sx * pixelStride
+            val r = buffer.get(offset).toInt() and 255
+            val g = buffer.get(offset + 1).toInt() and 255
+            val b = buffer.get(offset + 2).toInt() and 255
+            pixels[y * w + x] = (0xff shl 24) or (r shl 16) or (g shl 8) or b
+        }
+        return LiveBallDetector.detect(w, h, pixels)
     }
 
     private fun showOverlay() {
