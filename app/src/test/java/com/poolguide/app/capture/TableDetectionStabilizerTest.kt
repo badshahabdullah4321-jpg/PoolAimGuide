@@ -17,7 +17,7 @@ class TableDetectionStabilizerTest {
         repeat(5) {
             val result = stabilizer.update(scan(candidate()))
             assertNull(result.detection)
-            assertEquals("VERIFYING ${it + 1}/6", result.reason)
+            assertEquals("VERIFYING ${it + 1}/6 • CANDIDATE", result.reason)
         }
         val accepted = stabilizer.update(scan(candidate(0.105f)))
         assertNotNull(accepted.detection)
@@ -29,11 +29,11 @@ class TableDetectionStabilizerTest {
         repeat(4) { stabilizer.update(scan(candidate())) }
         val jumped = stabilizer.update(scan(candidate(0.25f)))
         assertNull(jumped.detection)
-        assertEquals("VERIFYING 1/6", jumped.reason)
+        assertEquals("VERIFYING 1/6 • CANDIDATE", jumped.reason)
         val missing = stabilizer.update(scan(null))
         assertNull(missing.detection)
         val restarted = stabilizer.update(scan(candidate(0.25f)))
-        assertEquals("VERIFYING 1/6", restarted.reason)
+        assertEquals("VERIFYING 1/6 • CANDIDATE", restarted.reason)
     }
 
     @Test fun smoothsEdgePercentage() {
