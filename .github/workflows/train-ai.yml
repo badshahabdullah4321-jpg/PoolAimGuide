@@ -1,4 +1,4 @@
-name: Train Pool Detection AI
+name: Train PoolAimGuide Game AI
 on:
   push:
     branches: [automatic/vision-v1]
@@ -11,29 +11,29 @@ permissions:
 jobs:
   train:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 180
     env:
-      HF_HUB_DISABLE_XET: "1"
-      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+      ROBOFLOW_API_KEY: ${{ secrets.ROBOFLOW_API_KEY }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Install training dependencies
+      - name: Install open-source training stack
         run: |
           python -m pip install --upgrade pip
-          pip install "ultralytics==8.3.0" "huggingface_hub>=0.25,<1" pyyaml
-      - name: Train baseline detector
+          pip install "ultralytics==8.3.0" "roboflow>=1.1.50" pyyaml
+      - name: Train and validate game-screen detector
         run: python training/train_model.py
-      - name: Upload trained weights and metrics
+      - name: Upload detector, ONNX export and metrics
         uses: actions/upload-artifact@v4
         with:
-          name: pool-detection-ai-baseline
+          name: poolaimguide-game-ai
           path: |
-            training_runs/pool_ball_baseline/weights/best.pt
-            training_runs/pool_ball_baseline/results.csv
-            training_runs/pool_ball_baseline/confusion_matrix.png
-            training_runs/pool_ball_baseline/args.yaml
+            training_runs/poolaimguide_game_ui/weights/best.pt
+            training_runs/poolaimguide_game_ui/results.csv
+            training_runs/poolaimguide_game_ui/confusion_matrix.png
+            training_runs/poolaimguide_game_ui/args.yaml
+            training_runs/poolaimguide_game_ui/weights/best.onnx
           if-no-files-found: error
           retention-days: 30
