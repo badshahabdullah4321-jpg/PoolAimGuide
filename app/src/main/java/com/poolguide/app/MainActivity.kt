@@ -15,6 +15,7 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.poolguide.app.capture.CaptureService
+import com.poolguide.app.capture.DatasetArchiveExporter
 
 class MainActivity : Activity() {
     private lateinit var status: TextView
@@ -66,6 +67,31 @@ class MainActivity : Activity() {
                 status.text = if (samplingEnabled) "Sampling requested: table-only frames are saved locally at 1 per second, up to 200." else "Training-frame sampling stopped. Saved images remain in Pictures/PoolAimGuideDataset."
             }
         }
+        val exportButton = Button(this).apply {
+            text = "Export training frames (ZIP)"
+            setOnClickListener {
+                isEnabled = false
+                status.text = "Preparing ZIP from locally saved table frames…"
+                Thread {
+                    try {
+                        val archive = DatasetArchiveExporter.createArchive(this@MainActivity)
+                        runOnUiThread {
+                            isEnabled = true
+                            status.text = "ZIP ready: " + archive.imageCount + " training frames. Choose ChatGPT or another app in the share menu."
+                            startActivity(Intent.createChooser(
+                                DatasetArchiveExporter.shareIntent(archive),
+                                "Share PoolAimGuide dataset"
+                            ))
+                        }
+                    } catch (error: Exception) {
+                        runOnUiThread {
+                            isEnabled = true
+                            status.text = error.message ?: "Could not export training frames."
+                        }
+                    }
+                }.start()
+            }
+        }
         val note = TextView(this).apply {
             text = "The calibrated table region is used internally for geometry scanning. No green frame or manual adjustment is required. Guidance only: you aim and shoot manually. Training-frame sampling is optional, saves only the fixed table crop locally, and stops after 200 frames."
             textSize = 13f
@@ -77,6 +103,7 @@ class MainActivity : Activity() {
         root.addView(startButton)
         root.addView(stopButton)
         root.addView(samplingButton)
+        root.addView(exportButton)
         root.addView(note)
         setContentView(root)
     }
