@@ -258,11 +258,13 @@ object AimPlanner {
         var tileX = 0
         var tileY = 0
         rails.forEach { rail ->
+            val evenX = kotlin.math.abs(tileX) % 2 == 0
+            val evenY = kotlin.math.abs(tileY) % 2 == 0
             when (rail) {
-                Rail.LEFT -> tileX--
-                Rail.RIGHT -> tileX++
-                Rail.TOP -> tileY--
-                Rail.BOTTOM -> tileY++
+                Rail.LEFT -> tileX += if (evenX) -1 else 1
+                Rail.RIGHT -> tileX += if (evenX) 1 else -1
+                Rail.TOP -> tileY += if (evenY) -1 else 1
+                Rail.BOTTOM -> tileY += if (evenY) 1 else -1
             }
         }
         val endX = if (kotlin.math.abs(tileX) % 2 == 0) tileX * width + px else (tileX + 1) * width - px
@@ -309,6 +311,14 @@ object AimPlanner {
             val y = oy + dy * t
             fold(x, tx, width).coerceIn(0f, width) to fold(y, ty, height).coerceIn(0f, height)
         }
+    }
+
+    internal fun threeRailContactForTest(
+        objectX: Float, objectY: Float, pocketX: Float, pocketY: Float,
+        width: Float, height: Float, rails: List<String>
+    ): List<Pair<Float, Float>>? {
+        val parsed = rails.map { runCatching { Rail.valueOf(it) }.getOrNull() ?: return null }
+        return threeRailContact(objectX, objectY, pocketX, pocketY, width, height, parsed)
     }
 
     internal fun twoRailContactForTest(
