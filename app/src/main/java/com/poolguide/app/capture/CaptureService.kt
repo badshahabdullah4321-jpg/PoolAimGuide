@@ -50,7 +50,15 @@ class CaptureService : Service() {
     private var captureDensityDpi = 0
     private var overlayParams: LayoutParams? = null
     private val handleViews = mutableListOf<FrameHandleView>()
-    private var calibrationBounds = RectF(.10f, .20f, .90f, .80f)
+
+    // User-confirmed permanent landscape calibration from a 1600x720 capture.
+    // These are normalized screen-relative coordinates; no phone-side persistence.
+    private val calibrationBounds = RectF(
+        316f / 1600f,  // LEFT = 316 px
+        171f / 720f,   // TOP = 171 px
+        1285f / 1600f, // RIGHT = 1285 px
+        654f / 720f    // BOTTOM = 654 px
+    )
 
     override fun onBind(intent: Intent?): IBinder? = null
 
