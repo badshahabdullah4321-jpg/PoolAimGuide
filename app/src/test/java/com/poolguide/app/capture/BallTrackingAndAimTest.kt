@@ -219,6 +219,16 @@ class BallTrackingAndAimTest {
     }
 
 
+
+    @Test fun unresolvedDarkObjectBlocksEightBallOnlyRecommendation() {
+        val balls = listOf(
+            BallCandidate(0.2f, 0.5f, 0.025f, 0.95f, BallKind.CUE),
+            BallCandidate(0.5f, 0.5f, 0.025f, 0.95f, BallKind.EIGHT),
+            BallCandidate(0.75f, 0.5f, 0.025f, 0.95f, BallKind.DARK)
+        )
+        assertNull(AimPlanner.plan(balls, 960f, 480f, PlayerGroup.OPEN))
+    }
+
     @Test fun assignedPlayerCannotSkipOpponentBallsToPlayEightBall() {
         val balls = listOf(
             BallCandidate(0.2f, 0.5f, 0.025f, 0.95f, BallKind.CUE),
