@@ -39,6 +39,7 @@ class CaptureService : Service() {
     private var overlayView: CaptureOverlayView? = null
     private var floatingToggle: TextView? = null
     @Volatile private var aiEnabled = false
+    @Volatile private var playerGroup: PlayerGroup = PlayerGroup.OPEN
     private var windowManager: WindowManager? = null
     private var captureThread: HandlerThread? = null
     private var captureHandler: Handler? = null
@@ -97,6 +98,10 @@ class CaptureService : Service() {
 
         try {
             startForegroundCompat()
+            playerGroup = runCatching {
+                PlayerGroup.valueOf(intent.getStringExtra(EXTRA_PLAYER_GROUP) ?: PlayerGroup.OPEN.name)
+            }.getOrDefault(PlayerGroup.OPEN)
+            Log.i(TAG, "Player group selected: $playerGroup")
             val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, 0)
             val resultData = if (Build.VERSION.SDK_INT >= 33) {
                 intent.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
@@ -265,7 +270,8 @@ class CaptureService : Service() {
                             latestAimGuide = if (ballsSettled && latestShotOutcome?.kind != ShotOutcomeKind.STATE_UNCERTAIN) AimPlanner.plan(
                                 trackedBalls.map { it.ball },
                                 calibrationBounds.width() * image.width,
-                                calibrationBounds.height() * image.height
+                                calibrationBounds.height() * image.height,
+                                playerGroup
                             ) else null
                         }
                         if (!aiEnabled) {
@@ -744,6 +750,7 @@ class CaptureService : Service() {
         const val EXTRA_DATASET_ENABLED = "dataset_sampling_enabled"
         const val EXTRA_RESULT_CODE = "projection_result_code"
         const val EXTRA_RESULT_DATA = "projection_result_data"
+        const val EXTRA_PLAYER_GROUP = "player_group"
         private const val CHANNEL_ID = "poolguide_capture"
         private const val NOTIFICATION_ID = 202
         private const val TAG = "PoolAimGuideCapture"
