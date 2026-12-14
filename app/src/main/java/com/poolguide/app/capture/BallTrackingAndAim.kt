@@ -448,14 +448,6 @@ object AimPlanner {
         return multiRailContact(objectX, objectY, pocketX, pocketY, width, height, parsed)
     }
 
-    internal fun threeRailContactForTest(
-        objectX: Float, objectY: Float, pocketX: Float, pocketY: Float,
-        width: Float, height: Float, rails: List<String>
-    ): List<Pair<Float, Float>>? {
-        val parsed = rails.map { runCatching { Rail.valueOf(it) }.getOrNull() ?: return null }
-        return multiRailContact(objectX, objectY, pocketX, pocketY, width, height, parsed)
-    }
-
     internal fun fourRailContactForTest(
         objectX: Float, objectY: Float, pocketX: Float, pocketY: Float,
         width: Float, height: Float, rails: List<String>
