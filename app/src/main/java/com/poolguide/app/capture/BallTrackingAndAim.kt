@@ -59,7 +59,14 @@ class BallTracker(
         }
         val usedTracks = mutableSetOf<Int>()
         val usedDetections = mutableSetOf<Int>()
-        matches.sortedBy { it.distance }.forEach { match ->
+        // Tracks with the fewest viable detections are matched first. This
+        // prevents a flexible track from taking the only candidate available
+        // to a constrained neighbouring track.
+        val optionsPerTrack = matches.groupingBy { it.trackIndex }.eachCount()
+        matches.sortedWith(
+            compareBy<Match> { optionsPerTrack[it.trackIndex] ?: Int.MAX_VALUE }
+                .thenBy { it.distance }
+        ).forEach { match ->
             if (!usedTracks.add(match.trackIndex)) return@forEach
             if (!usedDetections.add(match.detectionIndex)) {
                 usedTracks.remove(match.trackIndex)
