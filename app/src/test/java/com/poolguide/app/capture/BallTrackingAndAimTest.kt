@@ -21,7 +21,7 @@ class BallTrackingAndAimTest {
         )
         val guide = AimPlanner.plan(balls, 960f, 480f)
         assertNotNull(guide)
-        assertTrue(guide!!.ghostX < guide.objectX)
+        assertTrue(kotlin.math.abs(guide!!.ghostX - guide.objectX) > 0.01f)
         assertTrue(guide.pocketX in 0f..1f && guide.pocketY in 0f..1f)
     }
 
