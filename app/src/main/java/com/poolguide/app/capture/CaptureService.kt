@@ -42,6 +42,7 @@ class CaptureService : Service() {
     private var frameCount = 0L
     private var lastDetectionAt = 0L
     private var latestScan: TableScanDiagnostics? = null
+    private val detectionStabilizer = TableDetectionStabilizer(requiredFrames = 6, coordinateTolerance = 0.018f)
     @Volatile private var stopping = false
     private var projectionCallback: MediaProjection.Callback? = null
     private var displayListener: DisplayManager.DisplayListener? = null
@@ -210,7 +211,7 @@ class CaptureService : Service() {
                             lastDetectionAt = now
                             // Geometry diagnostics run only inside the confirmed table ROI.
                             // This remains a candidate scan, not an automatic CONFIRMED gate.
-                            latestScan = detectTable(image)
+                            latestScan = detectionStabilizer.update(detectTable(image))
                         }
                         overlayView?.updateFrame(frameCount, latestScan)
                         if (frameCount == 1L || frameCount % 120L == 0L) {
@@ -244,6 +245,7 @@ class CaptureService : Service() {
             captureHeight = newHeight
             captureDensityDpi = metrics.densityDpi
             latestScan = null
+            detectionStabilizer.reset()
             android.os.Handler(android.os.Looper.getMainLooper()).post { recreateOverlay() }
             previous?.setOnImageAvailableListener(null, null)
             previous?.close()
@@ -500,6 +502,7 @@ class CaptureService : Service() {
             }
             overlayView = null
             latestScan = null
+            detectionStabilizer.reset()
             virtualDisplay?.release()
             virtualDisplay = null
             displayListener?.let { listener ->
