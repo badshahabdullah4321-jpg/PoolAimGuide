@@ -86,11 +86,27 @@ class BallTrackingAndAimTest {
         assertEquals(0.7f, guide!!.objectX, 0.001f)
     }
 
+    @Test fun darkBallIsNotRecommendedWhileOtherObjectsRemain() {
+        val balls = listOf(
+            BallCandidate(0.2f,0.5f,0.025f,0.95f,BallKind.CUE),
+            BallCandidate(0.5f,0.8f,0.025f,0.95f,BallKind.DARK),
+            BallCandidate(0.7f,0.5f,0.025f,0.95f,BallKind.STRIPED)
+        )
+        val guide = AimPlanner.plan(balls, 960f, 480f)
+        assertNotNull(guide)
+        assertEquals(0.7f, guide!!.objectX, 0.001f)
+    }
+
     @Test fun canRecommendEightBallWhenItIsTheOnlyObjectBall() {
         val balls = listOf(
             BallCandidate(0.2f,0.5f,0.025f,0.95f,BallKind.CUE),
             BallCandidate(0.55f,0.5f,0.025f,0.95f,BallKind.EIGHT)
         )
         assertNotNull(AimPlanner.plan(balls, 960f, 480f))
+        val darkOnly = listOf(
+            BallCandidate(0.2f,0.5f,0.025f,0.95f,BallKind.CUE),
+            BallCandidate(0.55f,0.5f,0.025f,0.95f,BallKind.DARK)
+        )
+        assertNotNull(AimPlanner.plan(darkOnly, 960f, 480f))
     }
 }
