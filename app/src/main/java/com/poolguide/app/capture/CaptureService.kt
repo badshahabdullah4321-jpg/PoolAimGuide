@@ -388,7 +388,7 @@ class CaptureService : Service() {
         val roiBottom = (calibrationBounds.bottom * image.height).toInt().coerceIn(roiTop + 1, image.height)
         val roiW = roiRight - roiLeft
         val roiH = roiBottom - roiTop
-        val scale = maxOf(1, maxOf(roiW / 640, roiH / 320))
+        val scale = kotlin.math.ceil(maxOf(roiW / 640f, roiH / 320f)).toInt().coerceAtLeast(1)
         val w = (roiW + scale - 1) / scale
         val h = (roiH + scale - 1) / scale
         val pixels = IntArray(w * h)
