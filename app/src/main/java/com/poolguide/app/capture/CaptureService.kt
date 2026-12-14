@@ -62,6 +62,7 @@ class CaptureService : Service() {
     private val shotOutcomeTracker = ShotOutcomeTracker()
     private var latestShotOutcome: ShotOutcome? = null
     private var latestAimGuide: AimGuide? = null
+    private var lastPlanSignature: String? = null
     private val detectionStabilizer = TableDetectionStabilizer(requiredFrames = 6, coordinateTolerance = 0.045f)
     private val datasetSampler by lazy { DatasetFrameSampler(this) }
     @Volatile private var stopping = false
@@ -291,13 +292,24 @@ class CaptureService : Service() {
                                 latestShotOutcome = outcome
                                 Log.i(TAG, "SHOT_OUTCOME kind=${outcome.kind} disappeared=${outcome.disappearedBallIds} moved=${outcome.movedBallIds} confidence=${outcome.confidence}")
                             }
-                            latestAimGuide = if (ballsSettled && latestShotOutcome?.kind != ShotOutcomeKind.STATE_UNCERTAIN) AimPlanner.plan(
-                                trackedBalls.map { it.ball },
-                                calibrationBounds.width() * image.width,
-                                calibrationBounds.height() * image.height,
-                                playerGroup,
-                                pocketLayout
-                            ) else null
+                            if (!ballsSettled || latestShotOutcome?.kind == ShotOutcomeKind.STATE_UNCERTAIN) {
+                                latestAimGuide = null
+                                lastPlanSignature = null
+                            } else {
+                                val signature = trackedBalls.joinToString("|") {
+                                    "${it.id}:${(it.ball.centerX * 10000).toInt()}:${(it.ball.centerY * 10000).toInt()}:${it.ball.kind}"
+                                } + "|$playerGroup|" + pocketLayout.anchors.joinToString(";") { "${(it.x * 10000).toInt()},${(it.y * 10000).toInt()}" }
+                                if (signature != lastPlanSignature) {
+                                    latestAimGuide = AimPlanner.plan(
+                                        trackedBalls.map { it.ball },
+                                        calibrationBounds.width() * image.width,
+                                        calibrationBounds.height() * image.height,
+                                        playerGroup,
+                                        pocketLayout
+                                    )
+                                    lastPlanSignature = signature
+                                }
+                            }
                         }
                         if (!aiEnabled) {
                             latestScan = null
@@ -614,6 +626,7 @@ class CaptureService : Service() {
             PlayerGroup.STRIPES -> PlayerGroup.OPEN
         }
         latestAimGuide = null
+        lastPlanSignature = null
         floatingGroup?.text = "GROUP: ${playerGroup.name}"
         overlayView?.updateFrame(frameCount, latestScan, datasetSampler.count, datasetSampler.isEnabled,
             trackedBalls.map { it.ball }, latestAimGuide, latestShotOutcome)
@@ -860,6 +873,7 @@ class CaptureService : Service() {
             (old.y + dyPx / (calibrationBounds.height() * h)).coerceIn(0f, 1f)
         )
         pocketLayout = PocketLayout(anchors)
+        lastPlanSignature = null
     }
 
     private fun addPocketCalibrationHandles() {
