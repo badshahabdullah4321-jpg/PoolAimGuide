@@ -88,17 +88,19 @@ object AimPlanner {
         playerGroup: PlayerGroup = PlayerGroup.OPEN,
         pocketLayout: PocketLayout = PocketLayout.DEFAULT
     ): AimGuide? {
-        val cue = balls.filter { it.kind == BallKind.CUE && it.confidence >= 0.62f }
-            .maxByOrNull { it.confidence } ?: return null
+        val cueCandidates = balls.filter { it.kind == BallKind.CUE && it.confidence >= 0.62f }
+            .sortedByDescending { it.confidence }
+        val cue = cueCandidates.firstOrNull() ?: return null
+        // Multiple plausible white balls are an identity ambiguity, not a reason to
+        // choose whichever happened to score a fraction higher.
+        if (cueCandidates.size > 1 && cue.confidence - cueCandidates[1].confidence < 0.18f) return null
         if (tableWidthPx <= 0f || tableHeightPx <= 0f) return null
         val reliableObjects = balls.filter {
             it.kind != BallKind.CUE && it.kind != BallKind.UNKNOWN && it.confidence >= 0.58f
         }
-        // A black ball whose tiny number medallion is not resolved may be classified
-        // DARK rather than EIGHT. Treat both as 8-ball candidates.
-        val eightBallCandidates = reliableObjects.filter {
-            it.kind == BallKind.EIGHT || it.kind == BallKind.DARK
-        }
+        // Only a detected central medallion may promote a ball to EIGHT.
+        // A generic dark shell is not sufficient evidence for the 8-ball.
+        val eightBallCandidates = reliableObjects.filter { it.kind == BallKind.EIGHT }
         val ordinaryObjects = reliableObjects.filter {
             it.kind != BallKind.EIGHT && it.kind != BallKind.DARK
         }
