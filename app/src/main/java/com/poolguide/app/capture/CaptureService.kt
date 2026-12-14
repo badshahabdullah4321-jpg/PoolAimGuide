@@ -50,6 +50,8 @@ class CaptureService : Service() {
     private var trackedBalls: List<TrackedBall> = emptyList()
     private val ballTracker = BallTracker()
     private val ballMotionMonitor = BallMotionMonitor()
+    private val shotOutcomeTracker = ShotOutcomeTracker()
+    private var latestShotOutcome: ShotOutcome? = null
     private var latestAimGuide: AimGuide? = null
     private val detectionStabilizer = TableDetectionStabilizer(requiredFrames = 6, coordinateTolerance = 0.045f)
     private val datasetSampler by lazy { DatasetFrameSampler(this) }
@@ -254,6 +256,11 @@ class CaptureService : Service() {
                             latestBalls = detectBalls(image)
                             trackedBalls = ballTracker.update(latestBalls)
                             val ballsSettled = ballMotionMonitor.update(trackedBalls)
+                            val outcome = shotOutcomeTracker.update(trackedBalls, ballsSettled)
+                            if (outcome.kind != ShotOutcomeKind.NONE) {
+                                latestShotOutcome = outcome
+                                Log.i(TAG, "SHOT_OUTCOME kind=${outcome.kind} disappeared=${outcome.disappearedBallIds} moved=${outcome.movedBallIds} confidence=${outcome.confidence}")
+                            }
                             latestAimGuide = if (ballsSettled) AimPlanner.plan(
                                 trackedBalls.map { it.ball },
                                 calibrationBounds.width() * image.width,
@@ -266,9 +273,11 @@ class CaptureService : Service() {
                             trackedBalls = emptyList()
                             latestAimGuide = null
                             ballMotionMonitor.reset()
+                            shotOutcomeTracker.reset()
+                            latestShotOutcome = null
                         }
                         val sampleCount = datasetSampler.sample(image, calibrationBounds, now)
-                        overlayView?.updateFrame(frameCount, latestScan, sampleCount, datasetSampler.isEnabled, trackedBalls.map { it.ball }, latestAimGuide)
+                        overlayView?.updateFrame(frameCount, latestScan, sampleCount, datasetSampler.isEnabled, trackedBalls.map { it.ball }, latestAimGuide, latestShotOutcome)
                         if (frameCount == 1L || frameCount % 120L == 0L) {
                             Log.d(TAG, "Captured frame=$frameCount size=${image.width}x${image.height} scan=${latestScan?.reason} edge=${latestScan?.edgePercent}")
                         }
@@ -489,6 +498,8 @@ class CaptureService : Service() {
         lastDetectionAt = 0L
         lastBallDetectionAt = 0L
         ballMotionMonitor.reset()
+        shotOutcomeTracker.reset()
+        latestShotOutcome = null
         if (!enabled) {
             latestScan = null
             latestBalls = emptyList()
