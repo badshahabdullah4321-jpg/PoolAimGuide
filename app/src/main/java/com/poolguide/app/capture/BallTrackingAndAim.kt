@@ -86,9 +86,19 @@ object AimPlanner {
     )
 
     fun plan(balls: List<BallCandidate>, tableWidthPx: Float, tableHeightPx: Float): AimGuide? {
-        val cue = balls.filter { it.kind == BallKind.CUE }.maxByOrNull { it.confidence } ?: return null
-        val objects = balls.filter { it.kind != BallKind.CUE && it.confidence >= 0.45f }
-        if (objects.isEmpty() || tableWidthPx <= 0f || tableHeightPx <= 0f) return null
+        val cue = balls.filter { it.kind == BallKind.CUE && it.confidence >= 0.62f }
+            .maxByOrNull { it.confidence } ?: return null
+        if (tableWidthPx <= 0f || tableHeightPx <= 0f) return null
+        val reliableObjects = balls.filter {
+            it.kind != BallKind.CUE && it.kind != BallKind.UNKNOWN && it.confidence >= 0.58f
+        }
+        // Never recommend the 8-ball while any reliably identified object ball remains.
+        // This is a conservative fallback until the player's assigned group is read
+        // from the live game HUD; it avoids a premature black-ball recommendation.
+        val ordinaryObjects = reliableObjects.filter { it.kind != BallKind.EIGHT }
+        val objects = if (ordinaryObjects.isNotEmpty()) ordinaryObjects
+            else reliableObjects.filter { it.kind == BallKind.EIGHT }
+        if (objects.isEmpty()) return null
 
         val radiusPx = cue.radius * tableWidthPx
         var best: AimGuide? = null
