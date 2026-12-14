@@ -43,6 +43,7 @@ class CaptureService : Service() {
     private var lastDetectionAt = 0L
     private var latestScan: TableScanDiagnostics? = null
     private val detectionStabilizer = TableDetectionStabilizer(requiredFrames = 6, coordinateTolerance = 0.045f)
+    private val datasetSampler by lazy { DatasetFrameSampler(this) }
     @Volatile private var stopping = false
     private var projectionCallback: MediaProjection.Callback? = null
     private var displayListener: DisplayManager.DisplayListener? = null
@@ -64,6 +65,17 @@ class CaptureService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_SET_DATASET_SAMPLING) {
+            val enabled = intent.getBooleanExtra(EXTRA_DATASET_ENABLED, false)
+            if (overlayView == null) {
+                Toast.makeText(this, "Start screen capture before collecting training frames.", Toast.LENGTH_LONG).show()
+            } else {
+                datasetSampler.setEnabled(enabled)
+                overlayView?.updateFrame(frameCount, latestScan, datasetSampler.count, datasetSampler.isEnabled)
+                Toast.makeText(this, if (datasetSampler.isEnabled) "Local table-frame sampling started." else "Local table-frame sampling stopped.", Toast.LENGTH_SHORT).show()
+            }
+            return START_NOT_STICKY
+        }
         if (intent?.action == ACTION_CALIBRATE) { beginManualCalibration(); return START_NOT_STICKY }
         if (intent?.action == ACTION_RESET_CALIBRATION) { resetCalibration(); return START_NOT_STICKY }
         if (intent?.action == ACTION_STOP) {
@@ -216,7 +228,8 @@ class CaptureService : Service() {
                             // This remains a candidate scan, not an automatic CONFIRMED gate.
                             latestScan = detectionStabilizer.update(detectTable(image))
                         }
-                        overlayView?.updateFrame(frameCount, latestScan)
+                        val sampleCount = datasetSampler.sample(image, calibrationBounds, now)
+                        overlayView?.updateFrame(frameCount, latestScan, sampleCount, datasetSampler.isEnabled)
                         if (frameCount == 1L || frameCount % 120L == 0L) {
                             Log.d(TAG, "Captured frame=$frameCount size=${image.width}x${image.height} scan=${latestScan?.reason} edge=${latestScan?.edgePercent}")
                         }
@@ -506,6 +519,7 @@ class CaptureService : Service() {
             overlayView = null
             latestScan = null
             detectionStabilizer.reset()
+            datasetSampler.setEnabled(false)
             virtualDisplay?.release()
             virtualDisplay = null
             displayListener?.let { listener ->
@@ -542,6 +556,8 @@ class CaptureService : Service() {
         const val ACTION_STOP = "com.poolguide.app.action.STOP_CAPTURE"
         const val ACTION_CALIBRATE = "com.poolguide.app.action.CALIBRATE"
         const val ACTION_RESET_CALIBRATION = "com.poolguide.app.action.RESET_CALIBRATION"
+        const val ACTION_SET_DATASET_SAMPLING = "com.poolguide.app.action.SET_DATASET_SAMPLING"
+        const val EXTRA_DATASET_ENABLED = "dataset_sampling_enabled"
         const val EXTRA_RESULT_CODE = "projection_result_code"
         const val EXTRA_RESULT_DATA = "projection_result_data"
         private const val CHANNEL_ID = "poolguide_capture"
