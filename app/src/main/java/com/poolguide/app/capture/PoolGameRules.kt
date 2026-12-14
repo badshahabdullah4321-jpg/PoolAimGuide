@@ -19,7 +19,7 @@ data class GameState(
 
 data class ShotFacts(
     val firstContact: BallKind?,
-    val pocketed: Set<BallKind> = emptySet(),
+    val pocketed: List<BallKind> = emptyList(),
     val cueScratch: Boolean = false,
     val eightPocketed: Boolean = false,
     val calledPocketMatched: Boolean? = null,
