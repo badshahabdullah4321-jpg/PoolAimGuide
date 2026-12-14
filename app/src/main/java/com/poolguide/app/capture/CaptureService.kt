@@ -388,10 +388,10 @@ class CaptureService : Service() {
         val roiBottom = (calibrationBounds.bottom * image.height).toInt().coerceIn(roiTop + 1, image.height)
         val roiW = roiRight - roiLeft
         val roiH = roiBottom - roiTop
-        // Keep the connected-component pass bounded: the previous 640x320 scan
-        // allocated several large arrays four times per second while the game ran.
-        // 320x160 is a deliberate first performance guard until a trained detector replaces it.
-        val scale = kotlin.math.ceil(maxOf(roiW / 320f, roiH / 160f)).toInt().coerceAtLeast(1)
+        // Preserve ball detail: at 320x160, balls can shrink below the detector's
+        // minimum component diameter. A 2x downsample keeps roughly 480x240 ROI detail
+        // on the confirmed 1600x720 display while the detector remains capped at 4 Hz.
+        val scale = maxOf(1, minOf(2, maxOf(roiW / 480, roiH / 240)))
         val w = (roiW + scale - 1) / scale
         val h = (roiH + scale - 1) / scale
         val pixels = IntArray(w * h)
