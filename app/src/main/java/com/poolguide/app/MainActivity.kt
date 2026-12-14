@@ -1,8 +1,10 @@
 package com.poolguide.app
 
+import android.Manifest
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
@@ -71,13 +73,40 @@ class MainActivity : Activity() {
             status.text = "Allow PoolAimGuide to display over other apps, then return here."
             return
         }
+        requestNotificationPermissionThenCapture()
+    }
+
+    private fun requestNotificationPermissionThenCapture() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            status.text = "Allow notifications so Android can show the active screen-capture service."
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
+            return
+        }
         requestScreenCapture()
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQUEST_NOTIFICATIONS) {
+            // Capture can still run if the user declines, but Android may hide its notification.
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+                status.text = "Notifications allowed. Continue with screen-capture approval."
+            } else {
+                status.text = "Notifications denied. Capture can start, but Android may hide its status notification."
+            }
+            requestScreenCapture()
+        }
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQUEST_OVERLAY) {
-            if (Settings.canDrawOverlays(this)) requestScreenCapture()
+            if (Settings.canDrawOverlays(this)) requestNotificationPermissionThenCapture()
             else status.text = "Overlay permission not granted. Enable it and try again."
         } else if (requestCode == REQUEST_CAPTURE) {
             if (resultCode == RESULT_OK && data != null) {
@@ -104,5 +133,6 @@ class MainActivity : Activity() {
     companion object {
         private const val REQUEST_OVERLAY = 4101
         private const val REQUEST_CAPTURE = 4102
+        private const val REQUEST_NOTIFICATIONS = 4103
     }
 }
