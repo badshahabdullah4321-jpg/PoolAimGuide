@@ -1,5 +1,6 @@
 package com.poolguide.app.capture
 
+import android.content.Context
 import kotlin.math.hypot
 
 /**
@@ -20,7 +21,23 @@ data class PocketLayout(val anchors: List<PocketAnchor>) {
     fun nearestPocketDistance(x: Float, y: Float, verticalScale: Float = 0.5f): Float =
         anchors.minOf { hypot(x - it.x, (y - it.y) * verticalScale) }
 
+    fun save(context: Context) {
+        val prefs = context.getSharedPreferences("poolaimguide_calibration", Context.MODE_PRIVATE)
+        val values = anchors.flatMap { listOf(it.x, it.y) }.toFloatArray()
+        prefs.edit().putString("pockets_v1", values.joinToString(",")).apply()
+    }
+
     companion object {
+        fun load(context: Context): PocketLayout {
+            val raw = context.getSharedPreferences("poolaimguide_calibration", Context.MODE_PRIVATE)
+                .getString("pockets_v1", null) ?: return DEFAULT
+            val values = raw.split(",").mapNotNull { it.toFloatOrNull() }
+            if (values.size != 12) return DEFAULT
+            return runCatching {
+                PocketLayout((0 until 6).map { PocketAnchor(values[it * 2], values[it * 2 + 1]) })
+            }.getOrDefault(DEFAULT)
+        }
+
         val DEFAULT = PocketLayout(
             listOf(
                 PocketAnchor(0f, 0f), PocketAnchor(0.5f, 0f), PocketAnchor(1f, 0f),
