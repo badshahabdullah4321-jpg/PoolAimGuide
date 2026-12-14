@@ -31,14 +31,17 @@ class CaptureOverlayView(
     @Volatile private var scan: TableScanDiagnostics? = null
     @Volatile private var datasetCount = 0
     @Volatile private var datasetEnabled = false
+    @Volatile private var balls: List<BallCandidate> = emptyList()
+    private val ballPaint = Paint(3).apply { style = Paint.Style.STROKE; strokeWidth = 2.5f * d }
 
     fun setTouchStatus(value: String) { postInvalidateOnAnimation() }
     fun setBounds(r: RectF) { bounds.set(r); postInvalidateOnAnimation() }
-    fun updateFrame(n: Long, s: TableScanDiagnostics?, samples: Int = 0, sampling: Boolean = false) {
+    fun updateFrame(n: Long, s: TableScanDiagnostics?, samples: Int = 0, sampling: Boolean = false, detectedBalls: List<BallCandidate> = emptyList()) {
         frames = n
         scan = s
         datasetCount = samples
         datasetEnabled = sampling
+        balls = detectedBalls
         postInvalidateOnAnimation()
     }
 
@@ -52,6 +55,21 @@ class CaptureOverlayView(
         val bottom = 38f * d
         c.drawRoundRect(RectF(left, top, right, bottom), 7f * d, 7f * d, panel)
 
+        // Draw live ball candidate outlines within the calibrated ROI.
+        val roiW = bounds.width()
+        val roiH = bounds.height()
+        balls.forEach { ball ->
+            val cx = (bounds.left + ball.centerX * bounds.width()) * width
+            val cy = (bounds.top + ball.centerY * bounds.height()) * height
+            val radius = (ball.radius * roiW * width).coerceIn(5f * d, 30f * d)
+            ballPaint.color = when (ball.kind) {
+                BallKind.CUE -> 0xFF35D8FF.toInt()
+                BallKind.DARK -> 0xFFFFC247.toInt()
+                BallKind.COLORED -> 0xFFFF5B5B.toInt()
+                BallKind.UNKNOWN -> 0xFFFFFFFF.toInt()
+            }
+            c.drawCircle(cx, cy, radius, ballPaint)
+        }
         val s = scan
         val status = when {
             s == null -> "STARTING TABLE SCAN"
