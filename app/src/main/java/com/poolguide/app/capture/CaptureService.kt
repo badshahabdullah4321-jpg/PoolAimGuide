@@ -458,7 +458,7 @@ class CaptureService : Service() {
         Toast.makeText(this,"Drag a GREEN edge to resize; drag the centre MOVE target to move the frame.",Toast.LENGTH_LONG).show()
     }
     private fun resetCalibration(){
-        calibrationBounds.set(.10f,.20f,.90f,.80f)
+        calibrationBounds.set(316f / 1600f, 171f / 720f, 1285f / 1600f, 654f / 720f)
         overlayView?.setBounds(calibrationBounds)
         if(handleViews.isEmpty()) addCalibrationHandles() else positionCalibrationHandles()
     }
