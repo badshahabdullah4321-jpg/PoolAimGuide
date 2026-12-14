@@ -268,30 +268,50 @@ object LiveBallDetector {
         var centerWhite = 0
         var centerDark = 0
         var centerSamples = 0
+        var medallionWhite = 0
+        var medallionSamples = 0
+        var eightMarkUpper = 0
+        var eightMarkLower = 0
         val r = max(2, radius.toInt())
         val innerRadiusSquared = radius * radius * 0.78f
+        val medallionRadiusSquared = radius * radius * 0.18f
+        val markRadiusSquared = radius * radius * 0.075f
         for (y in max(0, cy.toInt() - r)..min(h - 1, cy.toInt() + r)) {
             for (x in max(0, cx.toInt() - r)..min(w - 1, cx.toInt() + r)) {
                 val dx = x - cx
                 val dy = y - cy
-                if (dx * dx + dy * dy > innerRadiusSquared) continue
-                val c = pixels[y * w + x]
-                val red = c shr 16 and 255
-                val green = c shr 8 and 255
-                val blue = c and 255
+                val distanceSquared = dx * dx + dy * dy
+                if (distanceSquared > innerRadiusSquared) continue
+                val color = pixels[y * w + x]
+                val red = color shr 16 and 255
+                val green = color shr 8 and 255
+                val blue = color and 255
                 val hi = max(red, max(green, blue))
                 val lo = min(red, min(green, blue))
-                val hue = hueDegrees(red, green, blue)
-                if (isFeltPixel(c, felt)) continue
+                if (isFeltPixel(color, felt)) continue
                 sampled++
-                if (dx * dx + dy * dy <= radius * radius * 0.04f) {
+
+                val whiteLike = hi >= 132 && hi - lo <= 82
+                val darkLike = hi <= 82
+                if (distanceSquared <= radius * radius * 0.04f) {
                     centerSamples++
-                    if (hi >= 150 && hi - lo <= 105) centerWhite++
-                    if (hi <= 78) centerDark++
+                    if (whiteLike) centerWhite++
+                    if (darkLike) centerDark++
+                }
+                // The 8-ball's white number medallion is a centered circular
+                // patch. Count its white coverage separately from the dark
+                // shell, then look for the two vertically separated dark
+                // strokes/dots of the printed 8 inside that patch.
+                if (distanceSquared <= medallionRadiusSquared) {
+                    medallionSamples++
+                    if (whiteLike) medallionWhite++
+                    if (darkLike && distanceSquared <= markRadiusSquared) {
+                        if (dy < 0f) eightMarkUpper++ else if (dy > 0f) eightMarkLower++
+                    }
                 }
                 when {
-                    hi >= 150 && hi - lo <= 105 -> white++
-                    hi <= 78 -> dark++
+                    whiteLike -> white++
+                    darkLike -> dark++
                     hi >= 68 && hi - lo >= 24 -> chromatic++
                 }
             }
@@ -301,20 +321,28 @@ object LiveBallDetector {
         val darkRatio = dark.toFloat() / sampled
         val colorRatio = chromatic.toFloat() / sampled
         val centerWhiteRatio = if (centerSamples == 0) 0f else centerWhite.toFloat() / centerSamples
+        val medallionWhiteRatio = if (medallionSamples == 0) 0f
+            else medallionWhite.toFloat() / medallionSamples
         val centerDarkRatio = if (centerSamples == 0) 0f else centerDark.toFloat() / centerSamples
+
         return when {
-            // Require the white medallion AND its dark printed centre mark.
-            // A central glare/reflection on another dark ball is not enough to
-            // promote it to the 8-ball; uncertainty remains DARK/UNKNOWN.
-            darkRatio >= 0.48f && centerWhiteRatio >= 0.30f && centerDarkRatio >= 0.04f -> BallKind.EIGHT
-            // Check mixed white+colour before plain cue classification so a
-            // stripe passing through the disk cannot be mistaken for the cue ball.
-            whiteRatio >= 0.16f && colorRatio >= 0.12f -> BallKind.STRIPED
-            whiteRatio >= 0.58f && centerWhiteRatio >= 0.55f &&
-                darkRatio < 0.18f && colorRatio < 0.12f -> BallKind.CUE
-            darkRatio >= 0.55f -> BallKind.DARK
-            colorRatio >= 0.42f -> BallKind.SOLID
-            colorRatio >= 0.22f -> BallKind.COLORED
+            // A dark shell alone is never enough. Require a centered white
+            // medallion plus dark evidence on both halves of the number mark;
+            // this rejects plain dark balls and isolated glare.
+            darkRatio >= 0.42f && medallionWhiteRatio >= 0.48f &&
+                eightMarkUpper >= 1 && eightMarkLower >= 1 -> BallKind.EIGHT
+
+            // Stripe evidence takes precedence over cue-white coverage.
+            whiteRatio >= 0.14f && colorRatio >= 0.10f -> BallKind.STRIPED
+
+            // Cue balls are predominantly neutral white across the disk.
+            // Small dark logos/shadows are tolerated, but colored bands are not.
+            whiteRatio >= 0.56f && centerWhiteRatio >= 0.50f &&
+                darkRatio < 0.22f && colorRatio < 0.10f -> BallKind.CUE
+
+            darkRatio >= 0.52f -> BallKind.DARK
+            colorRatio >= 0.40f -> BallKind.SOLID
+            colorRatio >= 0.20f -> BallKind.COLORED
             else -> BallKind.UNKNOWN
         }
     }
