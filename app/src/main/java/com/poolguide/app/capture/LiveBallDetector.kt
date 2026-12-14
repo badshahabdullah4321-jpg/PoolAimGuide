@@ -3,6 +3,10 @@ package com.poolguide.app.capture
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.PI
+import kotlin.math.roundToInt
 
 /** Ball proposals are normalized to the supplied table ROI. */
 data class BallCandidate(
@@ -29,6 +33,8 @@ object LiveBallDetector {
         var mask = BooleanArray(0)
         var seen = BooleanArray(0)
         var queue = IntArray(0)
+        var distance = IntArray(0)
+        var distanceQueue = IntArray(0)
 
         fun ensure(size: Int) {
             if (capacity != size) {
@@ -36,6 +42,8 @@ object LiveBallDetector {
                 mask = BooleanArray(size)
                 seen = BooleanArray(size)
                 queue = IntArray(size)
+                distance = IntArray(size)
+                distanceQueue = IntArray(size)
             } else {
                 seen.fill(false)
             }
@@ -55,26 +63,29 @@ object LiveBallDetector {
         val mask = workspace.mask
         val seen = workspace.seen
         val queue = workspace.queue
+        val distance = workspace.distance
+        val distanceQueue = workspace.distanceQueue
         for (i in 0 until size) mask[i] = isBallPixel(pixels[i], feltColor)
-        val found = ArrayList<BallCandidate>()
+
+        val found = ArrayList<BallCandidate>(16)
         for (start in 0 until size) {
             if (!mask[start] || seen[start]) continue
             var head = 0
             var tail = 0
             queue[tail++] = start
             seen[start] = true
-            var minX = width; var minY = height; var maxX = -1; var maxY = -1
-            var sumX = 0L; var sumY = 0L; var count = 0
+
+            // First collect the full foreground component. Adjacent balls may
+            // touch and form one component, so component bounds alone are not
+            // used as a single-ball proposal.
             while (head < tail) {
                 val p = queue[head++]
                 val x = p % width
                 val y = p / width
-                minX = min(minX, x); maxX = max(maxX, x)
-                minY = min(minY, y); maxY = max(maxY, y)
-                sumX += x; sumY += y; count++
                 for (dy in -1..1) for (dx in -1..1) {
                     if (dx == 0 && dy == 0) continue
-                    val nx = x + dx; val ny = y + dy
+                    val nx = x + dx
+                    val ny = y + dy
                     if (nx !in 0 until width || ny !in 0 until height) continue
                     val ni = ny * width + nx
                     if (mask[ni] && !seen[ni]) {
@@ -84,25 +95,104 @@ object LiveBallDetector {
                 }
             }
 
-            val bw = maxX - minX + 1
-            val bh = maxY - minY + 1
-            val diameter = (bw + bh) / 2f
-            val aspect = min(bw, bh).toFloat() / max(bw, bh).toFloat()
-            val fill = count.toFloat() / (bw * bh).coerceAtLeast(1)
-            // Real balls can be only 6-10 pixels across in a downsampled ROI.
-            // Reject elongated UI/rail fragments and sparse shadows while keeping
-            // small balls visible in the downsampled live table crop.
-            if (count < 10 || diameter !in 7.5f..32f || aspect < 0.62f || fill !in 0.28f..1.0f) continue
+            // Chamfer-style distance transform from the component boundary.
+            // Its local maxima identify individual ball centres even when two
+            // balls touch and their foreground masks are connected.
+            var distanceHead = 0
+            var distanceTail = 0
+            for (i in 0 until tail) {
+                val p = queue[i]
+                val x = p % width
+                val y = p / width
+                var boundary = false
+                for (dy in -1..1) for (dx in -1..1) {
+                    if (dx == 0 && dy == 0) continue
+                    val nx = x + dx
+                    val ny = y + dy
+                    if (nx !in 0 until width || ny !in 0 until height ||
+                        !mask[ny * width + nx]) boundary = true
+                }
+                if (boundary) {
+                    distance[p] = 1
+                    distanceQueue[distanceTail++] = p
+                }
+            }
+            while (distanceHead < distanceTail) {
+                val p = distanceQueue[distanceHead++]
+                val nextDistance = distance[p] + 1
+                val x = p % width
+                val y = p / width
+                for (dy in -1..1) for (dx in -1..1) {
+                    if (dx == 0 && dy == 0) continue
+                    val nx = x + dx
+                    val ny = y + dy
+                    if (nx !in 0 until width || ny !in 0 until height) continue
+                    val ni = ny * width + nx
+                    if (mask[ni] && distance[ni] == 0) {
+                        distance[ni] = nextDistance
+                        distanceQueue[distanceTail++] = ni
+                    }
+                }
+            }
 
-            val cx = sumX.toFloat() / count
-            val cy = sumY.toFloat() / count
-            val radius = diameter / 2f
-            val kind = classifyDisk(width, height, pixels, cx, cy, radius, feltColor)
-            val shapeScore = (aspect * 0.55f + min(1f, fill / 0.68f) * 0.45f).coerceIn(0f, 1f)
-            val confidence = (shapeScore * if (kind == BallKind.UNKNOWN) 0.72f else 1f).coerceIn(0f, 1f)
-            found += BallCandidate(cx / width, cy / height, radius / width, confidence, kind)
+            val orderedPixels = queue.copyOf(tail).sortedByDescending { distance[it] }
+            val componentPeaks = ArrayList<Pair<Float, Float>>()
+            for (p in orderedPixels) {
+                val depth = distance[p]
+                if (depth < 3) break
+                val cx = (p % width).toFloat()
+                val cy = (p / width).toFloat()
+                // Eight-neighbour distance underestimates a circular radius
+                // along diagonals; sqrt(2) compensates for that grid metric.
+                val radius = depth * 1.4142f
+                if (radius * 2f !in 7.5f..32f) continue
+                val minSeparation = max(3f, radius * 0.90f)
+                if (componentPeaks.any { hypotDistance(it.first, it.second, cx, cy) < minSeparation }) continue
+
+                var ringHits = 0
+                val ringSamples = 16
+                for (sample in 0 until ringSamples) {
+                    val angle = 2.0 * PI * sample / ringSamples
+                    val sx = (cx + cos(angle).toFloat() * radius * 0.82f).roundToInt()
+                    val sy = (cy + sin(angle).toFloat() * radius * 0.82f).roundToInt()
+                    if (sx in 0 until width && sy in 0 until height && mask[sy * width + sx]) ringHits++
+                }
+                if (ringHits < 9) continue
+
+                var diskPixels = 0
+                val scanRadius = (radius * 0.72f).roundToInt().coerceAtLeast(1)
+                for (yy in max(0, cy.toInt() - scanRadius)..min(height - 1, cy.toInt() + scanRadius)) {
+                    for (xx in max(0, cx.toInt() - scanRadius)..min(width - 1, cx.toInt() + scanRadius)) {
+                        val dx = xx - cx
+                        val dy = yy - cy
+                        if (dx * dx + dy * dy <= radius * radius * 0.52f && mask[yy * width + xx]) diskPixels++
+                    }
+                }
+                val expectedDiskPixels = (PI * radius * radius * 0.52).toFloat().coerceAtLeast(1f)
+                val fill = (diskPixels / expectedDiskPixels).coerceIn(0f, 1f)
+                if (fill < 0.34f) continue
+
+                val kind = classifyDisk(width, height, pixels, cx, cy, radius, feltColor)
+                val circularSupport = ringHits.toFloat() / ringSamples
+                val shapeScore = (circularSupport * 0.68f + fill * 0.32f).coerceIn(0f, 1f)
+                val confidence = (shapeScore * if (kind == BallKind.UNKNOWN) 0.72f else 1f).coerceIn(0f, 1f)
+                found += BallCandidate(cx / width, cy / height, radius / width, confidence, kind)
+                componentPeaks += cx to cy
+                if (found.size >= 24) break
+            }
+
+            // Clear only the distance entries belonging to this component;
+            // this avoids a full-frame allocation/fill on every live frame.
+            for (i in 0 until tail) distance[queue[i]] = 0
+            if (found.size >= 24) break
         }
         return found.sortedByDescending { it.confidence }.take(20)
+    }
+
+    private fun hypotDistance(ax: Float, ay: Float, bx: Float, by: Float): Float {
+        val dx = ax - bx
+        val dy = ay - by
+        return kotlin.math.sqrt(dx * dx + dy * dy)
     }
 
     private data class Rgb(val r: Int, val g: Int, val b: Int)
