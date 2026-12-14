@@ -1,14 +1,20 @@
 # PoolAimGuide AI training
 
-This is the first reproducible training run for the detector. It fine-tunes YOLOv8n on the public MIT-licensed `nhantu2107/pool-detection` dataset (16 numbered billiard-ball classes).
+## Game-screen detector training
 
-## Important domain limitation
+The training workflow fine-tunes open-source Ultralytics YOLOv8n on the public **8ballpool-detection** Roboflow Universe dataset, version 3 (CC BY 4.0). This dataset is specifically tagged for the 8 Ball Pool game UI and includes classes for balls, holes, force, guideline, play area, spin and white/cue ball.
 
-This dataset contains billiards imagery, not verified 8 Ball Pool mobile-game screenshots. The resulting checkpoint is a **baseline model only**, not a game-ready model. Before calling it trained for the actual game, it must be evaluated and fine-tuned on labelled screenshots from the game, including table/pocket annotations. No accuracy claim is made until a held-out game-screenshot test is completed.
+Dataset page: https://universe.roboflow.com/prince-vpily/8ballpool-detection  
+License: CC BY 4.0. Retain the dataset attribution and license notice when redistributing derived weights.
 
-## Run
+## Required one-time setup
 
-The GitHub Actions workflow `Train Pool Detection AI` runs on changes to this directory or via manual dispatch. It trains on CPU for a short baseline pass and uploads `best.pt` plus metrics as an Actions artifact. This is a baseline experiment, not final production training.
+Create a free Roboflow account and add its API key to this repository as an Actions secret named `ROBOFLOW_API_KEY` (Repository Settings → Secrets and variables → Actions → New repository secret). Do not put the key in source code or share it in chat.
 
-Dataset source: https://huggingface.co/datasets/nhantu2107/pool-detection  
-Dataset card declares MIT; check upstream terms and attribution before redistribution.
+## What this model does and does not learn
+
+This dataset is game-specific, but its class list does **not** separately label all 1–15 ball numbers or every rule situation. The detector is therefore the first game-screen perception model, not the finished AI coach. Separate components are still required for numbered-ball recognition, legal 8-ball state/rule evaluation, cue/ball physics, multi-cushion bank shots, trick-shot search and overlay validation. These must be tested against held-out real 8 Ball Pool screenshots before calling the system production-ready.
+
+## Training output
+
+The workflow trains YOLOv8n for up to 50 epochs on CPU, validates the best checkpoint, exports `best.pt` and `best.onnx`, and uploads weights plus metrics as a GitHub Actions artifact. No accuracy or completion claim is made until the run succeeds and validation results are reviewed.
