@@ -14,6 +14,7 @@ jobs:
     timeout-minutes: 90
     env:
       HF_HUB_DISABLE_XET: "1"
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
