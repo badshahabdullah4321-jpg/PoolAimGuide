@@ -4,12 +4,12 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ShotOutcomeTrackerTest {
-    private fun ball(id: Int, x: Float, kind: BallKind) =
-        TrackedBall(id, BallCandidate(x, 0.5f, 0.02f, 0.95f, kind))
+    private fun ball(id: Int, x: Float, kind: BallKind, y: Float = 0.5f) =
+        TrackedBall(id, BallCandidate(x, y, 0.02f, 0.95f, kind))
 
     @Test fun reportsObjectDisappearanceOnlyAfterSettling() {
         val tracker = ShotOutcomeTracker(requiredSettledFrames = 2)
-        val before = listOf(ball(1, 0.2f, BallKind.CUE), ball(2, 0.95f, BallKind.SOLID))
+        val before = listOf(ball(1, 0.2f, BallKind.CUE), ball(2, 0.95f, BallKind.SOLID, 0.02f))
         assertEquals(ShotOutcomeKind.NONE, tracker.update(before, false).kind)
         val moved = listOf(ball(1, 0.3f, BallKind.CUE))
         assertEquals(ShotOutcomeKind.NONE, tracker.update(moved, false).kind)
@@ -21,7 +21,7 @@ class ShotOutcomeTrackerTest {
 
     @Test fun distinguishesCueScratchCandidate() {
         val tracker = ShotOutcomeTracker(requiredSettledFrames = 1)
-        val before = listOf(ball(1, 0.02f, BallKind.CUE), ball(2, 0.5f, BallKind.STRIPED))
+        val before = listOf(ball(1, 0.02f, BallKind.CUE, 0.02f), ball(2, 0.5f, BallKind.STRIPED))
         tracker.update(before, false)
         val after = listOf(ball(2, 0.55f, BallKind.STRIPED))
         tracker.update(after, false)
