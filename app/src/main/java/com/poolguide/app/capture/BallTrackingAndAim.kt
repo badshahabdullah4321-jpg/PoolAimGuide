@@ -1,5 +1,6 @@
 package com.poolguide.app.capture
 
+import kotlin.math.acos
 import kotlin.math.hypot
 
 data class TrackedBall(val id: Int, val ball: BallCandidate)
@@ -565,14 +566,32 @@ object AimPlanner {
         if (blocked) return currentBest
 
         val cueDistance = hypot(ghostX - cueX, ghostY - cueY)
+        // Prefer fuller, more controllable contacts over very thin cuts. The
+        // angle is measured between the cue's approach vector and the object's
+        // intended first travel vector; it is a ranking heuristic, not a claim
+        // to model spin, throw, speed or cushion physics.
+        val incomingX = ghostX - cueX
+        val incomingY = ghostY - cueY
+        val outgoingX = targetX - ox
+        val outgoingY = targetY - oy
+        val incomingLength = hypot(incomingX, incomingY).coerceAtLeast(0.001f)
+        val outgoingLength = hypot(outgoingX, outgoingY).coerceAtLeast(0.001f)
+        val alignment = ((incomingX * outgoingX + incomingY * outgoingY) /
+            (incomingLength * outgoingLength)).coerceIn(-1f, 1f)
+        val cutAngleDegrees = Math.toDegrees(acos(alignment).toDouble()).toFloat()
+        val tableDiagonal = hypot(width, height)
+        val cutPenalty = tableDiagonal * (cutAngleDegrees / 90f) * 0.22f
+        val visionConfidence = minOf(cue.confidence, obj.confidence).coerceIn(0f, 1f)
+        val uncertaintyPenalty = tableDiagonal * (1f - visionConfidence) * 0.18f
         val bankPenalty = when (route.shotType) {
-            "BANK" -> hypot(width, height) * 0.12f
-            "TWO_RAIL" -> hypot(width, height) * 0.24f
-            "THREE_RAIL" -> hypot(width, height) * 0.38f
-            "FOUR_RAIL" -> hypot(width, height) * 0.52f
+            "BANK" -> tableDiagonal * 0.12f
+            "TWO_RAIL" -> tableDiagonal * 0.24f
+            "THREE_RAIL" -> tableDiagonal * 0.38f
+            "FOUR_RAIL" -> tableDiagonal * 0.52f
             else -> 0f
         }
-        val score = cueDistance + route.length * 0.45f + bankPenalty
+        val score = cueDistance + route.length * 0.45f + bankPenalty +
+            cutPenalty + uncertaintyPenalty
         val guide = AimGuide(
             cue.centerX, cue.centerY, ghostX / width, ghostY / height,
             obj.centerX, obj.centerY, route.pocketX, route.pocketY, score,
