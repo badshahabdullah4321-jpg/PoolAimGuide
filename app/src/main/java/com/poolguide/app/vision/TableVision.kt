@@ -114,10 +114,15 @@ object TableVision {
             val runnerUp = ranked.getOrNull(1)?.whiteScore ?: 0.0
             // A cue-ball decision must be distinctly more confident than the next
             // brightest ball; otherwise don't draw guesses from an ambiguous cue.
-            if (cueCandidate == null || cueCandidate.whiteScore < 0.60 ||
-                cueCandidate.whiteScore - runnerUp < 0.065
+            if (cueCandidate == null || cueCandidate.whiteScore < 0.43 ||
+                cueCandidate.whiteScore - runnerUp < 0.025
             ) {
-                return GuideResult(table = bounds, detectedBalls = candidates.size, message = "Table located; identifying cue ball")
+                val confidence = ((cueCandidate?.whiteScore ?: 0.0) * 100.0).toInt()
+                return GuideResult(
+                    table = bounds,
+                    detectedBalls = candidates.size,
+                    message = "Identifying cue ball • white confidence $confidence%"
+                )
             }
 
             val cue = cueCandidate.point
@@ -189,7 +194,7 @@ object TableVision {
     }
 
     private fun whitePatchScore(hsv: Mat, cx: Double, cy: Double, radius: Double): Double {
-        val sampleRadius = max(2, (radius * 0.36).toInt())
+        val sampleRadius = max(2, (radius * 0.48).toInt())
         val centerX = cx.toInt()
         val centerY = cy.toInt()
         var sampled = 0
@@ -201,7 +206,7 @@ object TableVision {
             if (x !in 0 until hsv.cols() || y !in 0 until hsv.rows()) continue
             val pixel = hsv.get(y, x) ?: continue
             sampled++
-            if (pixel[1] <= 52.0 && pixel[2] >= 175.0) white++
+            if (pixel[1] <= 65.0 && pixel[2] >= 155.0) white++
         }
         return if (sampled == 0) 0.0 else white.toDouble() / sampled
     }
