@@ -29,12 +29,16 @@ class CaptureOverlayView(
     private val bounds = RectF(initial)
     @Volatile private var frames = 0L
     @Volatile private var scan: TableScanDiagnostics? = null
+    @Volatile private var datasetCount = 0
+    @Volatile private var datasetEnabled = false
 
     fun setTouchStatus(value: String) { postInvalidateOnAnimation() }
     fun setBounds(r: RectF) { bounds.set(r); postInvalidateOnAnimation() }
-    fun updateFrame(n: Long, s: TableScanDiagnostics?) {
+    fun updateFrame(n: Long, s: TableScanDiagnostics?, samples: Int = 0, sampling: Boolean = false) {
         frames = n
         scan = s
+        datasetCount = samples
+        datasetEnabled = sampling
         postInvalidateOnAnimation()
     }
 
@@ -58,6 +62,7 @@ class CaptureOverlayView(
             }
             else -> "SEARCHING TABLE  0/6"
         }
-        c.drawText(status, left + 9f * d, top + 21f * d, text)
+        val displayStatus = if (datasetEnabled) "DATASET  $datasetCount/200" else status
+        c.drawText(displayStatus, left + 9f * d, top + 21f * d, text)
     }
 }
