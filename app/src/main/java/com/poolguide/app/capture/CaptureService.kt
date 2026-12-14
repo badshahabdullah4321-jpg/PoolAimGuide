@@ -256,6 +256,7 @@ class CaptureService : Service() {
                             latestBalls = detectBalls(image)
                             trackedBalls = ballTracker.update(latestBalls)
                             val ballsSettled = ballMotionMonitor.update(trackedBalls)
+                            if (!ballsSettled) latestShotOutcome = null
                             val outcome = shotOutcomeTracker.update(trackedBalls, ballsSettled)
                             if (outcome.kind != ShotOutcomeKind.NONE) {
                                 latestShotOutcome = outcome
