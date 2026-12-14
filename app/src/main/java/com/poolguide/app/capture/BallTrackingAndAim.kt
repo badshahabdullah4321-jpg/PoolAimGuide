@@ -245,11 +245,11 @@ object AimPlanner {
                     var previousX = ox
                     var previousY = oy
                     points.forEach { point ->
-                        lengths += hypot(point.first - previousX, point.second - previousY)
+                        lengths.add(hypot(point.first - previousX, point.second - previousY).toFloat())
                         previousX = point.first
                         previousY = point.second
                     }
-                    lengths += hypot(pocketPx - previousX, pocketPy - previousY)
+                    lengths.add(hypot(pocketPx - previousX, pocketPy - previousY).toFloat())
                     if (lengths.minOrNull()!! < radiusPx * 2f) continue
                     val route = ObjectRoute(
                         px, py, points[0].first / tableWidthPx, points[0].second / tableHeightPx,
