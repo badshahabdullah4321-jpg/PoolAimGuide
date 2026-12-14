@@ -136,7 +136,10 @@ object LiveBallDetector {
             }
 
             val orderedPixels = queue.copyOf(tail).sortedByDescending { distance[it] }
-            val componentPeaks = ArrayList<Pair<Float, Float>>()
+            // Store each accepted peak's radius as well as its centre. Smaller
+            // secondary maxima on the same ball must be suppressed using the
+            // larger primary radius, not only their own smaller radius.
+            val componentPeaks = ArrayList<Triple<Float, Float, Float>>()
             for (p in orderedPixels) {
                 val depth = distance[p]
                 if (depth < 3) break
@@ -147,7 +150,9 @@ object LiveBallDetector {
                 val radius = depth * 1.4142f
                 if (radius * 2f !in 7.5f..32f) continue
                 val minSeparation = max(3f, radius * 0.90f)
-                if (componentPeaks.any { hypotDistance(it.first, it.second, cx, cy) < minSeparation }) continue
+                if (componentPeaks.any {
+                    hypotDistance(it.first, it.second, cx, cy) < max(it.third, radius) * 0.90f
+                }) continue
 
                 var ringHits = 0
                 val ringSamples = 16
@@ -177,7 +182,7 @@ object LiveBallDetector {
                 val shapeScore = (circularSupport * 0.68f + fill * 0.32f).coerceIn(0f, 1f)
                 val confidence = (shapeScore * if (kind == BallKind.UNKNOWN) 0.72f else 1f).coerceIn(0f, 1f)
                 found += BallCandidate(cx / width, cy / height, radius / width, confidence, kind)
-                componentPeaks += cx to cy
+                componentPeaks += Triple(cx, cy, radius)
                 if (found.size >= 24) break
             }
 
