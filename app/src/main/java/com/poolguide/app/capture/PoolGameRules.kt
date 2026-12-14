@@ -108,6 +108,14 @@ object PoolGameRules {
             )
         }
 
+        if (shot.isBreak && !anyObjectPocketed) {
+            return RuleDecision(
+                RuleResult.NEEDS_CALL,
+                state,
+                "Legal break without a pocket: opponent may accept the table or request a re-break."
+            )
+        }
+
         var next = state.copy(ballInHandFor = null)
         if (assigned == null && !shot.isBreak) {
             val groupPocketed = shot.pocketed.firstOrNull {
