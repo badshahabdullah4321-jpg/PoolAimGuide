@@ -25,6 +25,44 @@ class PoolGameRulesTest {
     }
 
 
+
+    @Test fun bothGroupsPocketedOnOpenTableRequireExplicitGroupChoice() {
+        val result = PoolGameRules.evaluate(
+            GameState(),
+            ShotFacts(
+                firstContact = BallKind.SOLID,
+                pocketed = listOf(BallKind.SOLID, BallKind.STRIPED)
+            )
+        )
+        assertEquals(RuleResult.NEEDS_CALL, result.result)
+        assertTrue(result.nextState.groups.isEmpty())
+    }
+
+    @Test fun explicitGroupChoiceIsHonouredWhenBothGroupsArePocketed() {
+        val result = PoolGameRules.evaluate(
+            GameState(),
+            ShotFacts(
+                firstContact = BallKind.SOLID,
+                pocketed = listOf(BallKind.SOLID, BallKind.STRIPED),
+                groupChoice = TableGroup.STRIPES
+            )
+        )
+        assertEquals(TableGroup.STRIPES, result.nextState.groups[0])
+        assertEquals(TableGroup.SOLIDS, result.nextState.groups[1])
+    }
+
+    @Test fun groupChoiceCannotSelectAGroupThatWasNotPocketed() {
+        val result = PoolGameRules.evaluate(
+            GameState(),
+            ShotFacts(
+                firstContact = BallKind.SOLID,
+                pocketed = listOf(BallKind.SOLID),
+                groupChoice = TableGroup.STRIPES
+            )
+        )
+        assertEquals(RuleResult.NEEDS_CALL, result.result)
+    }
+
     @Test fun noRailAndNoPocketAfterFirstContactIsFoulWithBallInHand() {
         val state = GameState(groups = mapOf(0 to TableGroup.SOLIDS, 1 to TableGroup.STRIPES))
         val result = PoolGameRules.evaluate(
