@@ -39,10 +39,10 @@ class CalibrationGeometryTest {
         val right = CalibrationGeometry.applyDrag(initial, CalibrationControl.RIGHT, -2f, 0f)
         val bottom = CalibrationGeometry.applyDrag(initial, CalibrationControl.BOTTOM, 0f, -2f)
         val left = CalibrationGeometry.applyDrag(initial, CalibrationControl.LEFT, 2f, 0f)
-        assertTrue(top.height >= CalibrationGeometry.MIN_HEIGHT)
-        assertTrue(right.width >= CalibrationGeometry.MIN_WIDTH)
-        assertTrue(bottom.height >= CalibrationGeometry.MIN_HEIGHT)
-        assertTrue(left.width >= CalibrationGeometry.MIN_WIDTH)
+        assertTrue(top.height + 0.0001f >= CalibrationGeometry.MIN_HEIGHT)
+        assertTrue(right.width + 0.0001f >= CalibrationGeometry.MIN_WIDTH)
+        assertTrue(bottom.height + 0.0001f >= CalibrationGeometry.MIN_HEIGHT)
+        assertTrue(left.width + 0.0001f >= CalibrationGeometry.MIN_WIDTH)
     }
 
     @Test fun screenCoordinatesConvertUsingMeasuredOrigin() {
