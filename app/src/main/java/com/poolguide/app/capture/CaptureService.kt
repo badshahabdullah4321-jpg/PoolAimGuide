@@ -468,10 +468,25 @@ class CaptureService : Service() {
         for (y in 0 until h) for (x in 0 until w) {
             val sx = minOf(roiRight - 1, roiLeft + x * scale)
             val sy = minOf(roiBottom - 1, roiTop + y * scale)
-            val offset = sy * rowStride + sx * pixelStride
-            val r = buffer.get(offset).toInt() and 255
-            val g = buffer.get(offset + 1).toInt() and 255
-            val b = buffer.get(offset + 2).toInt() and 255
+            var redSum = 0
+            var greenSum = 0
+            var blueSum = 0
+            var samples = 0
+            // Use a small box average instead of taking only the top-left
+            // source pixel. This reduces 2x sampling aliasing and preserves
+            // ball colour/ring evidence near the minimum detectable diameter.
+            for (dy in 0 until scale) for (dx in 0 until scale) {
+                val sourceX = (sx + dx).coerceAtMost(roiRight - 1)
+                val sourceY = (sy + dy).coerceAtMost(roiBottom - 1)
+                val offset = sourceY * rowStride + sourceX * pixelStride
+                redSum += buffer.get(offset).toInt() and 255
+                greenSum += buffer.get(offset + 1).toInt() and 255
+                blueSum += buffer.get(offset + 2).toInt() and 255
+                samples++
+            }
+            val r = redSum / samples
+            val g = greenSum / samples
+            val b = blueSum / samples
             pixels[y * w + x] = (0xff shl 24) or (r shl 16) or (g shl 8) or b
         }
         return LiveBallDetector.detect(w, h, pixels)
