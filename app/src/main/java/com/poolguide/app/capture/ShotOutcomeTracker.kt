@@ -1,0 +1,81 @@
+package com.poolguide.app.capture
+
+import kotlin.math.hypot
+
+enum class ShotOutcomeKind { NONE, POT_CONFIRMED_CANDIDATE, CUE_SCRATCH_CANDIDATE, SHOT_WITHOUT_POT, STATE_UNCERTAIN }
+
+data class ShotOutcome(
+    val kind: ShotOutcomeKind,
+    val disappearedBallIds: Set<Int> = emptySet(),
+    val movedBallIds: Set<Int> = emptySet(),
+    val confidence: Float = 0f
+)
+
+/**
+ * Compares stable pre-shot and post-shot snapshots. Disappearance is reported as
+ * a candidate only after the tracker has dropped an ID and the remaining table
+ * has settled; it is not treated as absolute proof of a pot.
+ */
+class ShotOutcomeTracker(
+    private val movementThreshold: Float = 0.006f,
+    private val requiredSettledFrames: Int = 3
+) {
+    private var baseline: Map<Int, BallCandidate>? = null
+    private var movedIds = emptySet<Int>()
+    private var moving = false
+    private var settledFrames = 0
+
+    fun update(balls: List<TrackedBall>, settled: Boolean): ShotOutcome {
+        val current = balls.associate { it.id to it.ball }
+        val previous = baseline
+        if (previous == null) {
+            baseline = current
+            return ShotOutcome(ShotOutcomeKind.NONE)
+        }
+
+        val changed = current.keys != previous.keys || current.any { (id, ball) ->
+            val old = previous[id] ?: return@any true
+            hypot(ball.centerX - old.centerX, ball.centerY - old.centerY) > movementThreshold
+        }
+        if (changed) {
+            moving = true
+            settledFrames = 0
+            movedIds = current.keys.intersect(previous.keys).filterTo(mutableSetOf()) { id ->
+                val old = previous[id] ?: return@filterTo false
+                val fresh = current[id] ?: return@filterTo false
+                hypot(fresh.centerX - old.centerX, fresh.centerY - old.centerY) > movementThreshold
+            }
+        } else if (moving && settled) {
+            settledFrames++
+        } else if (moving) {
+            settledFrames = 0
+        }
+
+        if (moving && settledFrames >= requiredSettledFrames) {
+            val disappeared = previous.keys - current.keys
+            val cueDisappeared = disappeared.any { previous[it]?.kind == BallKind.CUE }
+            val objectDisappeared = disappeared.any { previous[it]?.kind != BallKind.CUE }
+            val outcome = when {
+                cueDisappeared -> ShotOutcome(ShotOutcomeKind.CUE_SCRATCH_CANDIDATE, disappeared, movedIds, 0.75f)
+                objectDisappeared -> ShotOutcome(ShotOutcomeKind.POT_CONFIRMED_CANDIDATE, disappeared, movedIds, 0.70f)
+                movedIds.isNotEmpty() -> ShotOutcome(ShotOutcomeKind.SHOT_WITHOUT_POT, emptySet(), movedIds, 0.65f)
+                else -> ShotOutcome(ShotOutcomeKind.STATE_UNCERTAIN)
+            }
+            baseline = current
+            moving = false
+            settledFrames = 0
+            movedIds = emptySet()
+            return outcome
+        }
+
+        if (!moving) baseline = current
+        return ShotOutcome(ShotOutcomeKind.NONE)
+    }
+
+    fun reset() {
+        baseline = null
+        movedIds = emptySet()
+        moving = false
+        settledFrames = 0
+    }
+}
