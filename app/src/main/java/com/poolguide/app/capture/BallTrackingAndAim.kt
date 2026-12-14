@@ -127,6 +127,8 @@ object AimPlanner {
         if (objects.isEmpty()) return null
 
         val radiusPx = cue.radius * tableWidthPx
+        val cueX = cue.centerX * tableWidthPx
+        val cueY = cue.centerY * tableHeightPx
         var best: AimGuide? = null
         for (obj in objects) {
             val ox = obj.centerX * tableWidthPx
@@ -239,7 +241,7 @@ object AimPlanner {
                     }
                     if (pathBlocked) continue
                     val score = cueDistance + firstLength * 0.65f + secondLength * 0.55f +
-                        hypot(tableWidthPx, tableHeightPx) * 0.30f
+                        hypot(tableWidthPx.toDouble(), tableHeightPx.toDouble()).toFloat() * 0.30f
                     val comboGuide = AimGuide(
                         cue.centerX, cue.centerY, firstGhostX / tableWidthPx, firstGhostY / tableHeightPx,
                         first.centerX, first.centerY, pocket.x, pocket.y, score,
