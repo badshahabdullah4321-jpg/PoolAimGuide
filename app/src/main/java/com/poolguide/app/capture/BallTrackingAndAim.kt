@@ -15,7 +15,9 @@ data class AimGuide(
     val score: Float,
     val bankX: Float? = null,
     val bankY: Float? = null,
-    val shotType: String = "DIRECT"
+    val shotType: String = "DIRECT",
+    val bank2X: Float? = null,
+    val bank2Y: Float? = null
 )
 
 /** Nearest-neighbour frame association with a short miss grace period. */
@@ -78,7 +80,9 @@ object AimPlanner {
         val bankX: Float?,
         val bankY: Float?,
         val length: Float,
-        val shotType: String
+        val shotType: String,
+        val bank2X: Float? = null,
+        val bank2Y: Float? = null
     )
 
     fun plan(balls: List<BallCandidate>, tableWidthPx: Float, tableHeightPx: Float): AimGuide? {
@@ -116,12 +120,72 @@ object AimPlanner {
                         first + second, "BANK")
                     best = chooseRoute(balls, cue, obj, route, cueX, cueY, ox, oy, tableWidthPx, tableHeightPx, radiusPx, best)
                 }
+                for (firstRail in Rail.values()) for (secondRail in Rail.values()) {
+                    if ((firstRail == Rail.LEFT || firstRail == Rail.RIGHT) ==
+                        (secondRail == Rail.LEFT || secondRail == Rail.RIGHT)) continue
+                    val contacts = twoRailContact(ox, oy, pocketPx, pocketPy, tableWidthPx, tableHeightPx, firstRail, secondRail)
+                        ?: continue
+                    val firstLength = hypot(contacts.first.first - ox, contacts.first.second - oy)
+                    val middleLength = hypot(contacts.second.first - contacts.first.first, contacts.second.second - contacts.first.second)
+                    val lastLength = hypot(pocketPx - contacts.second.first, pocketPy - contacts.second.second)
+                    if (minOf(firstLength, middleLength, lastLength) < radiusPx * 2f) continue
+                    val route = ObjectRoute(
+                        px, py,
+                        contacts.first.first / tableWidthPx, contacts.first.second / tableHeightPx,
+                        firstLength + middleLength + lastLength, "TWO_RAIL",
+                        contacts.second.first / tableWidthPx, contacts.second.second / tableHeightPx
+                    )
+                    best = chooseRoute(balls, cue, obj, route, cueX, cueY, ox, oy, tableWidthPx, tableHeightPx, radiusPx, best)
+                }
             }
         }
         return best
     }
 
     private enum class Rail { LEFT, RIGHT, TOP, BOTTOM }
+
+    /** Unfolded rectangular-table path with two perpendicular cushion contacts. */
+    private fun twoRailContact(
+        ox: Float, oy: Float, px: Float, py: Float, width: Float, height: Float,
+        first: Rail, second: Rail
+    ): Pair<Pair<Float, Float>, Pair<Float, Float>>? {
+        val firstIsVertical = first == Rail.LEFT || first == Rail.RIGHT
+        val secondIsVertical = second == Rail.LEFT || second == Rail.RIGHT
+        if (firstIsVertical == secondIsVertical) return null
+        val imageX = when {
+            first == Rail.LEFT || second == Rail.LEFT -> -px
+            first == Rail.RIGHT || second == Rail.RIGHT -> 2f * width - px
+            else -> px
+        }
+        val imageY = when {
+            first == Rail.TOP || second == Rail.TOP -> -py
+            first == Rail.BOTTOM || second == Rail.BOTTOM -> 2f * height - py
+            else -> py
+        }
+        val dx = imageX - ox
+        val dy = imageY - oy
+        val tFirst: Float
+        val tSecond: Float
+        if (firstIsVertical) {
+            val xEdge = if (first == Rail.LEFT) 0f else width
+            val yEdge = if (second == Rail.TOP) 0f else height
+            if (kotlin.math.abs(dx) < 0.0001f || kotlin.math.abs(dy) < 0.0001f) return null
+            tFirst = (xEdge - ox) / dx
+            tSecond = (yEdge - oy) / dy
+        } else {
+            val yEdge = if (first == Rail.TOP) 0f else height
+            val xEdge = if (second == Rail.LEFT) 0f else width
+            if (kotlin.math.abs(dx) < 0.0001f || kotlin.math.abs(dy) < 0.0001f) return null
+            tFirst = (yEdge - oy) / dy
+            tSecond = (xEdge - ox) / dx
+        }
+        if (tFirst <= 0f || tSecond <= tFirst || tSecond >= 1f) return null
+        val firstPoint = (ox + dx * tFirst) to (oy + dy * tFirst)
+        val secondPoint = (ox + dx * tSecond) to (oy + dy * tSecond)
+        if (firstPoint.first !in 0f..width || firstPoint.second !in 0f..height ||
+            secondPoint.first !in 0f..width || secondPoint.second !in 0f..height) return null
+        return firstPoint to secondPoint
+    }
 
     /** Returns the rail contact point for a one-cushion reflected-pocket path. */
     internal fun bankContact(
@@ -184,6 +248,14 @@ object AimPlanner {
         val pocketY = route.pocketY * height
         val bankX = route.bankX?.times(width)
         val bankY = route.bankY?.times(height)
+        val bank2X = route.bank2X?.times(width)
+        val bank2Y = route.bank2Y?.times(height)
+        val objectPath = buildList {
+            add(ox to oy)
+            if (bankX != null && bankY != null) add(bankX to bankY)
+            if (bank2X != null && bank2Y != null) add(bank2X to bank2Y)
+            add(pocketX to pocketY)
+        }
         val blocked = balls.any { obstacle ->
             if (obstacle === cue || obstacle === obj) false
             else {
@@ -191,10 +263,10 @@ object AimPlanner {
                 val by = obstacle.centerY * height
                 val clearance = radiusPx + obstacle.radius * width * 1.5f
                 val cueBlocked = pointSegmentDistance(bx, by, cueX, cueY, ghostX, ghostY) < clearance
-                val firstObjectBlocked = pointSegmentDistance(bx, by, ox, oy, bankX ?: pocketX, bankY ?: pocketY) < clearance
-                val secondObjectBlocked = bankX != null && bankY != null &&
-                    pointSegmentDistance(bx, by, bankX, bankY, pocketX, pocketY) < clearance
-                cueBlocked || firstObjectBlocked || secondObjectBlocked
+                val objectBlocked = objectPath.zipWithNext().any { (a, b) ->
+                    pointSegmentDistance(bx, by, a.first, a.second, b.first, b.second) < clearance
+                }
+                cueBlocked || objectBlocked
             }
         }
         if (blocked) return currentBest
@@ -205,7 +277,7 @@ object AimPlanner {
         val guide = AimGuide(
             cue.centerX, cue.centerY, ghostX / width, ghostY / height,
             obj.centerX, obj.centerY, route.pocketX, route.pocketY, score,
-            route.bankX, route.bankY, route.shotType
+            route.bankX, route.bankY, route.shotType, route.bank2X, route.bank2Y
         )
         return if (currentBest == null || score < currentBest.score) guide else currentBest
     }
