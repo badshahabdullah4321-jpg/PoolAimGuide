@@ -51,6 +51,9 @@ class CaptureService : Service() {
     private var frameCount = 0L
     private var lastDetectionAt = 0L
     private var lastBallDetectionAt = 0L
+    private var ballScanIntervalMs = 100L
+    private var detectionDurationTotalMs = 0L
+    private var detectionDurationSamples = 0
     private var latestScan: TableScanDiagnostics? = null
     private var latestBalls: List<BallCandidate> = emptyList()
     private var trackedBalls: List<TrackedBall> = emptyList()
@@ -265,11 +268,23 @@ class CaptureService : Service() {
                             // This remains a candidate scan, not an automatic CONFIRMED gate.
                             latestScan = detectionStabilizer.update(detectTable(image))
                         }
-                        if (aiEnabled && now - lastBallDetectionAt >= 100L) {
+                        if (aiEnabled && now - lastBallDetectionAt >= ballScanIntervalMs) {
                             lastBallDetectionAt = now
+                            val detectionStartedAt = SystemClock.elapsedRealtime()
                             latestBalls = detectBalls(image)
+                            val detectionDuration = (SystemClock.elapsedRealtime() - detectionStartedAt).coerceAtLeast(0L)
+                            detectionDurationTotalMs += detectionDuration
+                            detectionDurationSamples++
+                            if (detectionDurationSamples >= 50) {
+                                Log.i(TAG, "BALL_DETECT_PERF avgMs=${detectionDurationTotalMs / detectionDurationSamples} intervalMs=$ballScanIntervalMs")
+                                detectionDurationTotalMs = 0L
+                                detectionDurationSamples = 0
+                            }
                             trackedBalls = ballTracker.update(latestBalls)
                             val ballsSettled = ballMotionMonitor.update(trackedBalls)
+                            // Spend more CPU during a moving shot; back off slightly while
+                            // the table is stable to keep the game responsive.
+                            ballScanIntervalMs = if (ballsSettled) 140L else 90L
                             if (!ballsSettled) latestShotOutcome = null
                             val outcome = shotOutcomeTracker.update(trackedBalls, ballsSettled, pocketLayout)
                             if (outcome.kind != ShotOutcomeKind.NONE) {
