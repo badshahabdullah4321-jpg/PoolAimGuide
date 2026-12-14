@@ -153,10 +153,13 @@ object AimPlanner {
         // is still an unresolved object ball and must block an 8-ball-only
         // recommendation until it is identified or disappears.
         val ordinaryObjects = reliableObjects.filter { it.kind != BallKind.EIGHT }
+        // DARK is unresolved: it blocks an 8-ball-only recommendation, but must
+        // never become a legal ordinary target until positively classified.
+        val targetableObjects = ordinaryObjects.filter { it.kind != BallKind.DARK }
         val groupObjects = when (playerGroup) {
-            PlayerGroup.OPEN -> ordinaryObjects
-            PlayerGroup.SOLIDS -> ordinaryObjects.filter { it.kind == BallKind.SOLID }
-            PlayerGroup.STRIPES -> ordinaryObjects.filter { it.kind == BallKind.STRIPED }
+            PlayerGroup.OPEN -> targetableObjects
+            PlayerGroup.SOLIDS -> targetableObjects.filter { it.kind == BallKind.SOLID }
+            PlayerGroup.STRIPES -> targetableObjects.filter { it.kind == BallKind.STRIPED }
         }
         // COLORED means the detector saw a coloured disk but could not safely decide
         // solid vs stripe. If the assigned group appears empty while such a ball
