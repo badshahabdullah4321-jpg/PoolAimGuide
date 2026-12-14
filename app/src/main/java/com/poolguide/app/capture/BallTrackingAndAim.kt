@@ -261,16 +261,18 @@ object AimPlanner {
                     val firstGhostY = firstY - fy * radiusPx * 2f
                     if (firstGhostX !in 0f..tableWidthPx || firstGhostY !in 0f..tableHeightPx) continue
                     val cueDistance = hypot(firstGhostX - cueX, firstGhostY - cueY)
+                    if (cueDistance < radiusPx * 2.1f) continue
                     val pathBlocked = balls.any { obstacle ->
-                        if (obstacle === cue || obstacle === first || obstacle === second) false
-                        else {
-                            val bx = obstacle.centerX * tableWidthPx
-                            val by = obstacle.centerY * tableHeightPx
-                            val clearance = radiusPx + obstacle.radius * tableWidthPx * 1.5f
-                            pointSegmentDistance(bx, by, cueX, cueY, firstGhostX, firstGhostY) < clearance ||
-                                pointSegmentDistance(bx, by, firstX, firstY, secondGhostX, secondGhostY) < clearance ||
-                                pointSegmentDistance(bx, by, secondX, secondY, pocketX, pocketY) < clearance
-                        }
+                        val bx = obstacle.centerX * tableWidthPx
+                        val by = obstacle.centerY * tableHeightPx
+                        val clearance = radiusPx + obstacle.radius * tableWidthPx * 1.5f
+                        val cuePathBlocked = obstacle !== cue && obstacle !== first &&
+                            pointSegmentDistance(bx, by, cueX, cueY, firstGhostX, firstGhostY) < clearance
+                        val firstToSecondBlocked = obstacle !== first && obstacle !== second &&
+                            pointSegmentDistance(bx, by, firstX, firstY, secondGhostX, secondGhostY) < clearance
+                        val secondToPocketBlocked = obstacle !== second &&
+                            pointSegmentDistance(bx, by, secondX, secondY, pocketX, pocketY) < clearance
+                        cuePathBlocked || firstToSecondBlocked || secondToPocketBlocked
                     }
                     if (pathBlocked) continue
                     val score = cueDistance + firstLength * 0.65f + secondLength * 0.55f +
