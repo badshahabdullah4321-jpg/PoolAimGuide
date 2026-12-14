@@ -255,6 +255,9 @@ object LiveBallDetector {
         if (isFeltPixel(color, felt)) return false
         if (hi < 68) return hi >= 10 // black 8-ball and dark shadowed ball pixels
         if (hi >= 150 && hi - lo <= 105) return true // white/cream cue and stripe
+        // Neutral midtones are important for a shaded cue ball and the gray
+        // edge of its printed logo. Shape validation filters isolated table noise.
+        if (hi >= 68 && hi - lo <= 28) return true
         if (hi - lo < 24) return false
         val saturation = (hi - lo).toFloat() / hi.coerceAtLeast(1)
         return saturation >= 0.22f && hi >= 70
