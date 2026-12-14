@@ -15,13 +15,15 @@ data class TableScanDiagnostics(
 /**
  * Colour-independent table-frame candidate detector.
  *
- * It looks for four long, approximately perpendicular high-contrast edges.
- * Felt hue, saturation and brightness are deliberately not used as features.
- * This is a geometry pre-detector; it does not yet identify pockets or balls.
+ * Uses gradient projections to find long horizontal/vertical boundaries. A
+ * small perpendicular tolerance keeps anti-aliased, interrupted, or slightly
+ * slanted rail edges from failing because every edge pixel is not in one exact
+ * row/column. This is a geometry pre-detector, not ball/pocket recognition.
  */
 object TableGeometryDetector {
-    private const val EDGE_THRESHOLD = 34
-    private const val MIN_LINE_SUPPORT = 0.20f
+    private const val EDGE_THRESHOLD = 24
+    private const val SUPPORT_TOLERANCE = 2
+    private const val MIN_LINE_SUPPORT = 0.12f
 
     fun detect(width: Int, height: Int, pixels: IntArray): TableDetection? =
         diagnose(width, height, pixels).detection
@@ -41,7 +43,9 @@ object TableGeometryDetector {
             val r = (c ushr 16) and 255
             val g = (c ushr 8) and 255
             val b = c and 255
-            sr += r; sg += g; sb += b
+            sr += r
+            sg += g
+            sb += b
             luminance[i] = (r * 299 + g * 587 + b * 114) / 1000
         }
         val mr = (sr / count).toInt()
@@ -50,54 +54,85 @@ object TableGeometryDetector {
         fun result(d: TableDetection?, edgePercent: Float, reason: String) =
             TableScanDiagnostics(d, width, height, edgePercent, mr, mg, mb, reason)
 
-        val horizontalEdges = BooleanArray(count)
         val verticalEdges = BooleanArray(count)
-        val rowStrength = IntArray(height)
+        val horizontalEdges = BooleanArray(count)
         val colStrength = IntArray(width)
-        var edgeHits = 0
+        val rowStrength = IntArray(height)
+        var edgePixels = 0
 
         for (y in 1 until height - 1) {
             for (x in 1 until width - 1) {
                 val i = y * width + x
                 val gx = kotlin.math.abs(luminance[i + 1] - luminance[i - 1])
                 val gy = kotlin.math.abs(luminance[i + width] - luminance[i - width])
-                if (gx >= EDGE_THRESHOLD) {
+                val hasVertical = gx >= EDGE_THRESHOLD
+                val hasHorizontal = gy >= EDGE_THRESHOLD
+                if (hasVertical) {
                     verticalEdges[i] = true
                     colStrength[x]++
-                    edgeHits++
                 }
-                if (gy >= EDGE_THRESHOLD) {
+                if (hasHorizontal) {
                     horizontalEdges[i] = true
                     rowStrength[y]++
                 }
+                if (hasVertical || hasHorizontal) edgePixels++
             }
         }
-        val edgePercent = edgeHits * 100f / count
-        if (edgeHits < count * 0.002f) return result(null, edgePercent, "LOW EDGE DETAIL")
 
-        val xCandidates = colStrength.indices
-            .filter { colStrength[it] >= height * 0.10f }
-            .sortedByDescending { colStrength[it] }
-            .take(18)
-            .sorted()
-        val yCandidates = rowStrength.indices
-            .filter { rowStrength[it] >= width * 0.10f }
-            .sortedByDescending { rowStrength[it] }
-            .take(18)
-            .sorted()
+        val edgePercent = edgePixels * 100f / count
+        if (edgePixels < count * 0.001f) return result(null, edgePercent, "LOW EDGE DETAIL")
 
+        // Pick separated projection peaks, not many adjacent pixels from the
+        // same thick edge. This prevents a single rail from crowding out the
+        // opposite rail in the candidate list.
+        fun peaks(strength: IntArray, minimum: Int, separation: Int, limit: Int): List<Int> {
+            val selected = ArrayList<Int>()
+            val order = strength.indices.sortedByDescending { strength[it] }
+            for (index in order) {
+                if (strength[index] < minimum) break
+                if (selected.none { kotlin.math.abs(it - index) < separation }) {
+                    selected.add(index)
+                    if (selected.size == limit) break
+                }
+            }
+            return selected.sorted()
+        }
+
+        val xCandidates = peaks(colStrength, (height * 0.055f).toInt().coerceAtLeast(5), 5, 24)
+        val yCandidates = peaks(rowStrength, (width * 0.055f).toInt().coerceAtLeast(5), 5, 24)
         if (xCandidates.size < 2 || yCandidates.size < 2) {
             return result(null, edgePercent, "NO LONG EDGES")
         }
 
         fun verticalSupport(x: Int, top: Int, bottom: Int): Float {
             var hits = 0
-            for (y in top..bottom) if (verticalEdges[y * width + x]) hits++
+            for (y in top..bottom) {
+                var found = false
+                for (dx in -SUPPORT_TOLERANCE..SUPPORT_TOLERANCE) {
+                    val xx = x + dx
+                    if (xx in 1 until width - 1 && verticalEdges[y * width + xx]) {
+                        found = true
+                        break
+                    }
+                }
+                if (found) hits++
+            }
             return hits.toFloat() / (bottom - top + 1)
         }
+
         fun horizontalSupport(y: Int, left: Int, right: Int): Float {
             var hits = 0
-            for (x in left..right) if (horizontalEdges[y * width + x]) hits++
+            for (x in left..right) {
+                var found = false
+                for (dy in -SUPPORT_TOLERANCE..SUPPORT_TOLERANCE) {
+                    val yy = y + dy
+                    if (yy in 1 until height - 1 && horizontalEdges[yy * width + x]) {
+                        found = true
+                        break
+                    }
+                }
+                if (found) hits++
+            }
             return hits.toFloat() / (right - left + 1)
         }
 
@@ -109,15 +144,17 @@ object TableGeometryDetector {
                 val right = xCandidates[xj]
                 val w = right - left
                 if (w < width * 0.28f) continue
+
                 for (yi in 0 until yCandidates.size - 1) {
                     for (yj in yi + 1 until yCandidates.size) {
                         val top = yCandidates[yi]
                         val bottom = yCandidates[yj]
                         val h = bottom - top
                         if (h < height * 0.16f) continue
+
                         val aspect = w.toFloat() / h
                         val area = w.toFloat() * h / count
-                        if (aspect !in 1.15f..2.85f || area !in 0.08f..0.90f) continue
+                        if (aspect !in 1.15f..2.90f || area !in 0.07f..0.98f) continue
 
                         val topSupport = horizontalSupport(top, left, right)
                         val bottomSupport = horizontalSupport(bottom, left, right)
@@ -127,8 +164,10 @@ object TableGeometryDetector {
                         if (weakest < MIN_LINE_SUPPORT) continue
 
                         val lineScore = (topSupport + bottomSupport + leftSupport + rightSupport) / 4f
-                        val aspectPenalty = kotlin.math.abs(aspect - 1.9f) * 0.035f
-                        val score = lineScore - aspectPenalty
+                        val aspectPenalty = kotlin.math.abs(aspect - 1.9f) * 0.025f
+                        val borderPenalty = if (left < width * 0.03f || right > width * 0.97f ||
+                            top < height * 0.03f || bottom > height * 0.97f) 0.015f else 0f
+                        val score = lineScore - aspectPenalty - borderPenalty
                         if (score > bestScore) {
                             bestScore = score
                             best = TableDetection(
@@ -136,13 +175,15 @@ object TableGeometryDetector {
                                 top.toFloat() / height,
                                 (right + 1).toFloat() / width,
                                 (bottom + 1).toFloat() / height,
-                                (score.coerceIn(0f, 1f))
+                                score.coerceIn(0f, 1f)
                             )
                         }
                     }
                 }
             }
         }
-        return if (best == null) result(null, edgePercent, "NO RECTANGLE") else result(best, edgePercent, "GEOMETRY CANDIDATE")
+
+        return if (best == null) result(null, edgePercent, "NO RECTANGLE")
+        else result(best, edgePercent, "GEOMETRY CANDIDATE")
     }
 }
