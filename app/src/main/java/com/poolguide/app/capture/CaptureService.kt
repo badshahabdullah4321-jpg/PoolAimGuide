@@ -69,6 +69,8 @@ class CaptureService : Service() {
     private var captureDensityDpi = 0
     private var overlayParams: LayoutParams? = null
     private val handleViews = mutableListOf<FrameHandleView>()
+    private val pocketHandleViews = mutableListOf<FrameHandleView>()
+    @Volatile private var pocketLayout: PocketLayout = PocketLayout.DEFAULT
 
     // User-confirmed permanent landscape calibration from a 1600x720 capture.
     // These are normalized screen-relative coordinates; no phone-side persistence.
@@ -118,6 +120,8 @@ class CaptureService : Service() {
             val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             projection = manager.getMediaProjection(resultCode, resultData)
                 ?: throw IllegalStateException("Android did not create a screen-capture session")
+            loadCalibration()
+            pocketLayout = PocketLayout.load(this)
             startCapturePipeline()
         } catch (error: Exception) {
             Log.e(TAG, "Unable to start capture pipeline", error)
@@ -276,7 +280,8 @@ class CaptureService : Service() {
                                 trackedBalls.map { it.ball },
                                 calibrationBounds.width() * image.width,
                                 calibrationBounds.height() * image.height,
-                                playerGroup
+                                playerGroup,
+                                pocketLayout
                             ) else null
                         }
                         if (!aiEnabled) {
@@ -742,7 +747,7 @@ class CaptureService : Service() {
             val rect=android.graphics.RectF(2f,2f,width-2f,height-2f)
             canvas.drawRoundRect(rect,10f,10f,fill)
             canvas.drawRoundRect(rect,10f,10f,outline)
-            val name=when(edge){0->"TOP";1->"RIGHT";2->"BOTTOM";3->"LEFT";else->"MOVE"}
+            val name=when(edge){0->"TOP";1->"RIGHT";2->"BOTTOM";3->"LEFT"; in 5..10->"P${edge-4}";else->"MOVE"}
             canvas.drawText(name,width/2f,height/2f+label.textSize*.35f,label)
         }
         override fun onTouchEvent(e:MotionEvent):Boolean{
@@ -760,10 +765,11 @@ class CaptureService : Service() {
                 MotionEvent.ACTION_MOVE->{
                     val dx=e.rawX-downRawX
                     val dy=e.rawY-downRawY
-                    updateCorner(edge,downBounds,dx,dy)
-                    // Keep the remaining grab targets attached to the live frame. The active
-                    // target stays stationary until ACTION_UP so Android keeps this gesture.
-                    positionCalibrationHandles(exceptIndex = edge)
+                    if (edge in 5..10) updatePocketAnchor(edge - 5, dx, dy)
+                    else updateCorner(edge,downBounds,dx,dy)
+                    // Keep other handles attached to their current geometry.
+                    if (edge in 5..10) positionPocketHandles(exceptIndex = edge - 5)
+                    else positionCalibrationHandles(exceptIndex = edge)
                     overlayView?.setTouchStatus("TOUCH MOVE: ${controlName(edge)} raw=${e.rawX.toInt()},${e.rawY.toInt()} delta=${dx.toInt()},${dy.toInt()}")
                     return true
                 }
@@ -771,6 +777,9 @@ class CaptureService : Service() {
                     Log.i(CALIBRATION_TAG,"TOUCH_UP control=${controlName(edge)} raw=${e.rawX},${e.rawY} finalFrame=${calibrationBounds}")
                     overlayView?.setTouchStatus("TOUCH UP: ${controlName(edge)} — coordinates updated")
                     positionCalibrationHandles()
+                    positionPocketHandles()
+                    saveCalibration()
+                    pocketLayout.save(this@CaptureService)
                     overlayView?.setTouchStatus("FRAME UPDATED: ${controlName(edge)} • game touch enabled")
                     performClick()
                     return true
@@ -790,12 +799,86 @@ class CaptureService : Service() {
             Toast.makeText(this, "Start screen capture first.", Toast.LENGTH_LONG).show()
             return
         }
-        Toast.makeText(this, "Fixed table region is active. No frame adjustment is required.", Toast.LENGTH_LONG).show()
+        addCalibrationHandles()
+        addPocketCalibrationHandles()
+        Toast.makeText(this, "Drag the four edge handles to fit the table, then drag P1-P6 onto pocket centres. Changes save automatically.", Toast.LENGTH_LONG).show()
     }
+
     private fun resetCalibration(){
         calibrationBounds.set(316f / 1600f, 171f / 720f, 1285f / 1600f, 654f / 720f)
+        pocketLayout = PocketLayout.DEFAULT
+        saveCalibration()
+        pocketLayout.save(this)
         overlayView?.setBounds(calibrationBounds)
         removeCalibrationHandles()
+        removePocketCalibrationHandles()
+    }
+
+    private fun loadCalibration() {
+        val prefs = getSharedPreferences("poolaimguide_calibration", Context.MODE_PRIVATE)
+        val values = listOf("left", "top", "right", "bottom").map { prefs.getFloat("roi_$it", Float.NaN) }
+        if (values.all { it.isFinite() } && values[0] >= 0f && values[1] >= 0f &&
+            values[2] <= 1f && values[3] <= 1f && values[2] - values[0] >= 0.08f &&
+            values[3] - values[1] >= 0.08f) {
+            calibrationBounds.set(values[0], values[1], values[2], values[3])
+        }
+    }
+
+    private fun saveCalibration() {
+        getSharedPreferences("poolaimguide_calibration", Context.MODE_PRIVATE).edit()
+            .putFloat("roi_left", calibrationBounds.left)
+            .putFloat("roi_top", calibrationBounds.top)
+            .putFloat("roi_right", calibrationBounds.right)
+            .putFloat("roi_bottom", calibrationBounds.bottom)
+            .apply()
+    }
+
+    private fun updatePocketAnchor(index: Int, dxPx: Float, dyPx: Float) {
+        val view = overlayView ?: return
+        val w = (view.width.takeIf { it > 0 } ?: captureWidth).toFloat().coerceAtLeast(1f)
+        val h = (view.height.takeIf { it > 0 } ?: captureHeight).toFloat().coerceAtLeast(1f)
+        val anchors = pocketLayout.anchors.toMutableList()
+        val old = anchors[index]
+        anchors[index] = PocketAnchor(
+            (old.x + dxPx / (calibrationBounds.width() * w)).coerceIn(0f, 1f),
+            (old.y + dyPx / (calibrationBounds.height() * h)).coerceIn(0f, 1f)
+        )
+        pocketLayout = PocketLayout(anchors)
+    }
+
+    private fun addPocketCalibrationHandles() {
+        val wm = windowManager ?: return
+        removePocketCalibrationHandles()
+        for (i in 0 until 6) {
+            val handle = FrameHandleView(i + 5)
+            pocketHandleViews += handle
+            try { wm.addView(handle, handleLayoutParams(i + 5)) }
+            catch (error: Exception) { Log.e(CALIBRATION_TAG, "Pocket handle add failed index=$i", error) }
+        }
+        positionPocketHandles()
+    }
+
+    private fun positionPocketHandles(exceptIndex: Int = -1) {
+        val wm = windowManager ?: return
+        val view = overlayView ?: return
+        val w = (view.width.takeIf { it > 0 } ?: captureWidth).toFloat()
+        val h = (view.height.takeIf { it > 0 } ?: captureHeight).toFloat()
+        pocketHandleViews.forEachIndexed { index, handle ->
+            if (index == exceptIndex) return@forEachIndexed
+            val anchor = pocketLayout.anchors[index]
+            val p = handleLayoutParams(index + 5)
+            p.x = (calibrationBounds.left * w + anchor.x * calibrationBounds.width() * w).toInt() - p.width / 2
+            p.y = (calibrationBounds.top * h + anchor.y * calibrationBounds.height() * h).toInt() - p.height / 2
+            try {
+                if (handle.isAttachedToWindow) wm.updateViewLayout(handle, p) else wm.addView(handle, p)
+            } catch (error: Exception) { Log.w(CALIBRATION_TAG, "Pocket handle position failed index=$index", error) }
+        }
+    }
+
+    private fun removePocketCalibrationHandles() {
+        val wm = windowManager
+        pocketHandleViews.toList().forEach { try { wm?.removeView(it) } catch (_: Exception) { } }
+        pocketHandleViews.clear()
     }
 
     private fun stopCapture() {
@@ -803,6 +886,7 @@ class CaptureService : Service() {
         stopping = true
         try {
             removeCalibrationHandles()
+            removePocketCalibrationHandles()
             removeFloatingToggle()
             overlayView?.let { view ->
                 try { windowManager?.removeView(view) } catch (_: Exception) { }
