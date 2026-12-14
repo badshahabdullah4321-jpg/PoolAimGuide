@@ -78,12 +78,12 @@ class BallTrackingAndAimTest {
     @Test fun doesNotRecommendEightBallWhileOtherBallsRemain() {
         val balls = listOf(
             BallCandidate(0.2f,0.5f,0.025f,0.95f,BallKind.CUE),
-            BallCandidate(0.55f,0.5f,0.025f,0.95f,BallKind.EIGHT),
-            BallCandidate(0.8f,0.5f,0.025f,0.95f,BallKind.STRIPED)
+            BallCandidate(0.5f,0.8f,0.025f,0.95f,BallKind.EIGHT),
+            BallCandidate(0.7f,0.5f,0.025f,0.95f,BallKind.STRIPED)
         )
         val guide = AimPlanner.plan(balls, 960f, 480f)
         assertNotNull(guide)
-        assertEquals(0.8f, guide!!.objectX, 0.001f)
+        assertEquals(0.7f, guide!!.objectX, 0.001f)
     }
 
     @Test fun canRecommendEightBallWhenItIsTheOnlyObjectBall() {
