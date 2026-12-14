@@ -27,10 +27,12 @@ import android.util.Log
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.view.WindowManager.LayoutParams
 import android.widget.Toast
 import android.widget.TextView
+import android.widget.LinearLayout
 
 class CaptureService : Service() {
     private var projection: MediaProjection? = null
@@ -38,6 +40,9 @@ class CaptureService : Service() {
     private var imageReader: ImageReader? = null
     private var overlayView: CaptureOverlayView? = null
     private var floatingToggle: TextView? = null
+    private var floatingGroup: TextView? = null
+    private var floatingPanel: LinearLayout? = null
+    private var floatingPanelParams: LayoutParams? = null
     @Volatile private var aiEnabled = false
     @Volatile private var playerGroup: PlayerGroup = PlayerGroup.OPEN
     private var windowManager: WindowManager? = null
@@ -474,33 +479,126 @@ class CaptureService : Service() {
     private fun showFloatingToggle(type: Int) {
         removeFloatingToggle()
         val density = resources.displayMetrics.density
-        val control = TextView(this).apply {
-            text = if (aiEnabled) "AI ON" else "AI OFF"
-            textSize = 13f
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding((5f * density).toInt(), (5f * density).toInt(), (5f * density).toInt(), (5f * density).toInt())
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xE51A2430.toInt())
+                cornerRadius = 16f * density
+                setStroke((1f * density).toInt(), 0xFF8493A5.toInt())
+            }
+        }
+        fun chip(label: String, color: Int): TextView = TextView(this).apply {
+            text = label
+            textSize = 12f
             setTextColor(android.graphics.Color.WHITE)
             gravity = Gravity.CENTER
-            setPadding((12f * density).toInt(), (8f * density).toInt(), (12f * density).toInt(), (8f * density).toInt())
+            setPadding((10f * density).toInt(), (8f * density).toInt(), (10f * density).toInt(), (8f * density).toInt())
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(if (aiEnabled) 0xFF16834A.toInt() else 0xFF343B46.toInt())
-                cornerRadius = 18f * density
-                setStroke((1.5f * density).toInt(), 0xFFE7EEF7.toInt())
+                setColor(color)
+                cornerRadius = 12f * density
             }
-            setOnClickListener { setAiEnabled(!aiEnabled) }
-            contentDescription = "Toggle PoolAimGuide AI analysis"
+            isClickable = true
+            isFocusable = false
         }
-        val params = LayoutParams((92f * density).toInt(), (42f * density).toInt(), type,
+
+        val aiChip = chip(if (aiEnabled) "AI ON" else "AI OFF",
+            if (aiEnabled) 0xFF16834A.toInt() else 0xFF343B46.toInt())
+        val groupChip = chip("GROUP: ${playerGroup.name}", 0xFF344A63.toInt())
+        val gap = (5f * density).toInt()
+        panel.addView(aiChip)
+        panel.addView(groupChip, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { leftMargin = gap })
+
+        val params = LayoutParams(
+            LayoutParams.WRAP_CONTENT,
+            LayoutParams.WRAP_CONTENT,
+            type,
             LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_NOT_TOUCH_MODAL or LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-            PixelFormat.TRANSLUCENT).apply {
-            gravity = Gravity.TOP or Gravity.END
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
             x = (12f * density).toInt()
             y = (48f * density).toInt()
         }
-        floatingToggle = control
-        try { windowManager?.addView(control, params) }
+
+        aiChip.contentDescription = "Toggle PoolAimGuide AI analysis. Drag this control to move it."
+        groupChip.contentDescription = "Change ball group: open table, solids, or stripes. Drag this control to move it."
+        aiChip.setOnClickListener { setAiEnabled(!aiEnabled) }
+        groupChip.setOnClickListener { cyclePlayerGroup() }
+
+        val dragTouch = View.OnTouchListener { child, event ->
+            val activeParams = floatingPanelParams
+            val activePanel = floatingPanel
+            if (activeParams == null || activePanel == null) return@OnTouchListener false
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    child.setTag(R.id.poolguide_drag_state, floatArrayOf(event.rawX, event.rawY,
+                        activeParams.x.toFloat(), activeParams.y.toFloat(), 0f))
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val state = child.getTag(R.id.poolguide_drag_state) as? FloatArray ?: return@OnTouchListener true
+                    val dx = event.rawX - state[0]
+                    val dy = event.rawY - state[1]
+                    if (state[4] == 0f && (kotlin.math.abs(dx) > ViewConfiguration.get(this).scaledTouchSlop ||
+                                kotlin.math.abs(dy) > ViewConfiguration.get(this).scaledTouchSlop)) state[4] = 1f
+                    if (state[4] == 1f) {
+                        val metrics = DisplayMetrics()
+                        @Suppress("DEPRECATION")
+                        (getSystemService(Context.WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(metrics)
+                        activeParams.x = (state[2] + dx).toInt().coerceIn(0, (metrics.widthPixels - activePanel.width).coerceAtLeast(0))
+                        activeParams.y = (state[3] + dy).toInt().coerceIn(0, (metrics.heightPixels - activePanel.height).coerceAtLeast(0))
+                        try { windowManager?.updateViewLayout(activePanel, activeParams) }
+                        catch (error: Exception) { Log.w(TAG, "Floating control drag update failed", error) }
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    val state = child.getTag(R.id.poolguide_drag_state) as? FloatArray
+                    if (state != null && state[4] == 0f) child.performClick()
+                    child.setTag(R.id.poolguide_drag_state, null)
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    child.setTag(R.id.poolguide_drag_state, null)
+                    true
+                }
+                else -> true
+            }
+        }
+        aiChip.setOnTouchListener(dragTouch)
+        groupChip.setOnTouchListener(dragTouch)
+
+        floatingToggle = aiChip
+        floatingGroup = groupChip
+        floatingPanel = panel
+        floatingPanelParams = params
+        try { windowManager?.addView(panel, params) }
         catch (error: Exception) {
             floatingToggle = null
-            Log.e(TAG, "Could not add floating AI toggle", error)
+            floatingGroup = null
+            floatingPanel = null
+            floatingPanelParams = null
+            Log.e(TAG, "Could not add floating AI/group control", error)
         }
+    }
+
+    private fun cyclePlayerGroup() {
+        playerGroup = when (playerGroup) {
+            PlayerGroup.OPEN -> PlayerGroup.SOLIDS
+            PlayerGroup.SOLIDS -> PlayerGroup.STRIPES
+            PlayerGroup.STRIPES -> PlayerGroup.OPEN
+        }
+        latestAimGuide = null
+        floatingGroup?.text = "GROUP: ${playerGroup.name}"
+        overlayView?.updateFrame(frameCount, latestScan, datasetSampler.count, datasetSampler.isEnabled,
+            trackedBalls.map { it.ball }, latestAimGuide, latestShotOutcome)
+        Toast.makeText(this, "Ball group: ${playerGroup.name}", Toast.LENGTH_SHORT).show()
+        Log.i(TAG, "Player group changed live: $playerGroup")
     }
 
     private fun setAiEnabled(enabled: Boolean) {
@@ -531,10 +629,13 @@ class CaptureService : Service() {
     }
 
     private fun removeFloatingToggle() {
-        floatingToggle?.let { view ->
+        floatingPanel?.let { view ->
             try { windowManager?.removeView(view) } catch (_: Exception) { }
         }
         floatingToggle = null
+        floatingGroup = null
+        floatingPanel = null
+        floatingPanelParams = null
     }
 
     private fun recreateOverlay() {
