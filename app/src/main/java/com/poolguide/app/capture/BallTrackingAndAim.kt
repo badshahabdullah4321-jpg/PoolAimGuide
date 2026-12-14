@@ -218,7 +218,7 @@ object AimPlanner {
                     best = chooseRoute(balls, cue, obj, route, cueX, cueY, ox, oy, tableWidthPx, tableHeightPx, radiusPx, best)
                 }
                 for (r1 in Rail.values()) for (r2 in Rail.values()) for (r3 in Rail.values()) {
-                    val contacts = threeRailContact(ox, oy, pocketPx, pocketPy, tableWidthPx, tableHeightPx, listOf(r1, r2, r3))
+                    val contacts = multiRailContact(ox, oy, pocketPx, pocketPy, tableWidthPx, tableHeightPx, listOf(r1, r2, r3))
                         ?: continue
                     val points = contacts
                     val lengths = listOf(
@@ -378,7 +378,7 @@ object AimPlanner {
 
 
     /** Exact unfolded-table path for a specified sequence of three cushion hits. */
-    private fun threeRailContact(
+    private fun multiRailContact(
         ox: Float, oy: Float, px: Float, py: Float, width: Float, height: Float, rails: List<Rail>
     ): List<Pair<Float, Float>>? {
         if (rails.size !in 3..4) return null
@@ -445,7 +445,24 @@ object AimPlanner {
         width: Float, height: Float, rails: List<String>
     ): List<Pair<Float, Float>>? {
         val parsed = rails.map { runCatching { Rail.valueOf(it) }.getOrNull() ?: return null }
-        return threeRailContact(objectX, objectY, pocketX, pocketY, width, height, parsed)
+        return multiRailContact(objectX, objectY, pocketX, pocketY, width, height, parsed)
+    }
+
+    internal fun threeRailContactForTest(
+        objectX: Float, objectY: Float, pocketX: Float, pocketY: Float,
+        width: Float, height: Float, rails: List<String>
+    ): List<Pair<Float, Float>>? {
+        val parsed = rails.map { runCatching { Rail.valueOf(it) }.getOrNull() ?: return null }
+        return multiRailContact(objectX, objectY, pocketX, pocketY, width, height, parsed)
+    }
+
+    internal fun fourRailContactForTest(
+        objectX: Float, objectY: Float, pocketX: Float, pocketY: Float,
+        width: Float, height: Float, rails: List<String>
+    ): List<Pair<Float, Float>>? {
+        if (rails.size != 4) return null
+        val parsed = rails.map { runCatching { Rail.valueOf(it) }.getOrNull() ?: return null }
+        return multiRailContact(objectX, objectY, pocketX, pocketY, width, height, parsed)
     }
 
     internal fun twoRailContactForTest(
