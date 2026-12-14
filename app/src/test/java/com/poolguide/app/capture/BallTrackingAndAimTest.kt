@@ -97,6 +97,29 @@ class BallTrackingAndAimTest {
         assertEquals(0.7f, guide!!.objectX, 0.001f)
     }
 
+    @Test fun assignedGroupFiltersOppositeGroupTargets() {
+        val balls = listOf(
+            BallCandidate(0.2f,0.5f,0.025f,0.95f,BallKind.CUE),
+            BallCandidate(0.5f,0.3f,0.025f,0.95f,BallKind.SOLID),
+            BallCandidate(0.7f,0.6f,0.025f,0.95f,BallKind.STRIPED)
+        )
+        val solidsGuide = AimPlanner.plan(balls, 960f, 480f, PlayerGroup.SOLIDS)
+        val stripesGuide = AimPlanner.plan(balls, 960f, 480f, PlayerGroup.STRIPES)
+        assertNotNull(solidsGuide)
+        assertNotNull(stripesGuide)
+        assertEquals(0.5f, solidsGuide!!.objectX, 0.001f)
+        assertEquals(0.7f, stripesGuide!!.objectX, 0.001f)
+    }
+
+    @Test fun assignedGroupDoesNotSkipAmbiguousColoredBallToEightBall() {
+        val balls = listOf(
+            BallCandidate(0.2f,0.5f,0.025f,0.95f,BallKind.CUE),
+            BallCandidate(0.5f,0.3f,0.025f,0.95f,BallKind.COLORED),
+            BallCandidate(0.7f,0.6f,0.025f,0.95f,BallKind.DARK)
+        )
+        assertNull(AimPlanner.plan(balls, 960f, 480f, PlayerGroup.SOLIDS))
+    }
+
     @Test fun canRecommendEightBallWhenItIsTheOnlyObjectBall() {
         val balls = listOf(
             BallCandidate(0.2f,0.5f,0.025f,0.95f,BallKind.CUE),
