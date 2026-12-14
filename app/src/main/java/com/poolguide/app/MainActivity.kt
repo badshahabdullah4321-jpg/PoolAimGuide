@@ -41,7 +41,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
         }
         status = TextView(this).apply {
-            text = "FIXED TABLE REGION\n\nLandscape reference: 1600 x 720 px. LEFT 316, TOP 171, RIGHT 1285, BOTTOM 654. The app applies these coordinates automatically."
+            text = "SAVED TABLE + POCKET CALIBRATION\n\nA landscape default is loaded automatically. Use Calibrate table + 6 pockets to adjust the table edges and each pocket mouth; positions are saved on this device."
             textSize = 16f
             gravity = Gravity.CENTER
             setPadding(0, dp(24), 0, dp(24))
@@ -136,7 +136,7 @@ class MainActivity : Activity() {
             }
         }
         val note = TextView(this).apply {
-            text = "The calibrated table region is used internally for geometry scanning. No green frame or manual adjustment is required. Guidance only: you aim and shoot manually. Training-frame sampling is optional, saves only the fixed table crop locally, and stops after 200 frames."
+            text = "Guidance only: you aim and shoot manually. Table ROI and six pocket anchors can be adjusted over the game and are saved locally. Optional training-frame sampling stores table crops on this device (maximum 200)."
             textSize = 13f
             gravity = Gravity.CENTER
             setPadding(0, dp(18), 0, 0)
