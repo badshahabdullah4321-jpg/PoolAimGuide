@@ -77,7 +77,13 @@ class CaptureOverlayView(
             c.drawLine(sx(g.cueX), sy(g.cueY), sx(g.ghostX), sy(g.ghostY), cuePathPaint)
             if (g.bankX != null && g.bankY != null) {
                 c.drawLine(sx(g.objectX), sy(g.objectY), sx(g.bankX), sy(g.bankY), objectPathPaint)
-                c.drawLine(sx(g.bankX), sy(g.bankY), sx(g.pocketX), sy(g.pocketY), objectPathPaint)
+                if (g.bank2X != null && g.bank2Y != null) {
+                    c.drawLine(sx(g.bankX), sy(g.bankY), sx(g.bank2X), sy(g.bank2Y), objectPathPaint)
+                    c.drawLine(sx(g.bank2X), sy(g.bank2Y), sx(g.pocketX), sy(g.pocketY), objectPathPaint)
+                    c.drawCircle(sx(g.bank2X), sy(g.bank2Y), 5f * d, objectPathPaint)
+                } else {
+                    c.drawLine(sx(g.bankX), sy(g.bankY), sx(g.pocketX), sy(g.pocketY), objectPathPaint)
+                }
                 c.drawCircle(sx(g.bankX), sy(g.bankY), 5f * d, objectPathPaint)
             } else {
                 c.drawLine(sx(g.objectX), sy(g.objectY), sx(g.pocketX), sy(g.pocketY), objectPathPaint)
