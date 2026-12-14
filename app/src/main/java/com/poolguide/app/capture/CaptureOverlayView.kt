@@ -91,7 +91,12 @@ class CaptureOverlayView(
             }
             else -> "SEARCHING TABLE  0/6"
         }
-        val displayStatus = if (datasetEnabled) "DATASET  $datasetCount/200" else status
+        val displayStatus = when {
+            datasetEnabled -> "DATASET  $datasetCount/200"
+            guide != null -> "AIM GUIDE ACTIVE  •  ${balls.size} CANDIDATES"
+            balls.isNotEmpty() -> "BALL CANDIDATES  ${balls.size}"
+            else -> status
+        }
         c.drawText(displayStatus, left + 9f * d, top + 21f * d, text)
     }
 }
