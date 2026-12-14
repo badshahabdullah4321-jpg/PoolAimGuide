@@ -55,6 +55,20 @@ class LiveBallDetectorTest {
         assertEquals(BallKind.STRIPED, LiveBallDetector.detect(80, 60, striped).single().kind)
     }
 
+    @Test fun detectsGreenSolidAgainstGreenFeltWhenItsShadeDiffers() {
+        val w = 80
+        val h = 60
+        val pixels = IntArray(w * h) { 0xff168040.toInt() }
+        for (y in 22..38) for (x in 32..48) {
+            val dx = x - 40
+            val dy = y - 30
+            if (dx * dx + dy * dy <= 64) pixels[y * w + x] = 0xff39b54a.toInt()
+        }
+        val result = LiveBallDetector.detect(w, h, pixels)
+        assertEquals(1, result.size)
+        assertEquals(BallKind.SOLID, result.single().kind)
+    }
+
     @Test fun ignoresPlainFelt() {
         val pixels=IntArray(80*40) { 0xff168040.toInt() }
         assertTrue(LiveBallDetector.detect(80,40,pixels).isEmpty())
