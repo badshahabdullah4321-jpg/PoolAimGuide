@@ -12,6 +12,9 @@ import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
 import android.widget.Button
+import android.widget.ArrayAdapter
+import android.widget.AdapterView
+import android.widget.Spinner
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.poolguide.app.capture.CaptureService
@@ -19,6 +22,7 @@ import com.poolguide.app.capture.DatasetArchiveExporter
 
 class MainActivity : Activity() {
     private lateinit var status: TextView
+    private var selectedPlayerGroup: String = "OPEN"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -41,6 +45,31 @@ class MainActivity : Activity() {
             textSize = 16f
             gravity = Gravity.CENTER
             setPadding(0, dp(24), 0, dp(24))
+        }
+        val groupLabel = TextView(this).apply {
+            text = "Your ball group (choose after the break is assigned)"
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setPadding(0, dp(8), 0, dp(4))
+        }
+        val groupSelector = Spinner(this).apply {
+            adapter = ArrayAdapter(
+                this@MainActivity,
+                android.R.layout.simple_spinner_item,
+                listOf("Open table / not assigned", "Solids", "Stripes")
+            ).also { it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
+            onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(parent: AdapterView<*>?, view: android.view.View?, position: Int, id: Long) {
+                    selectedPlayerGroup = when (position) {
+                        1 -> "SOLIDS"
+                        2 -> "STRIPES"
+                        else -> "OPEN"
+                    }
+                }
+                override fun onNothingSelected(parent: AdapterView<*>?) {
+                    selectedPlayerGroup = "OPEN"
+                }
+            }
         }
         val startButton = Button(this).apply {
             text = "Start screen capture + overlay"
@@ -100,6 +129,8 @@ class MainActivity : Activity() {
         }
         root.addView(heading)
         root.addView(status)
+        root.addView(groupLabel)
+        root.addView(groupSelector)
         root.addView(startButton)
         root.addView(stopButton)
         root.addView(samplingButton)
@@ -156,6 +187,7 @@ class MainActivity : Activity() {
                     action = CaptureService.ACTION_START
                     putExtra(CaptureService.EXTRA_RESULT_CODE, resultCode)
                     putExtra(CaptureService.EXTRA_RESULT_DATA, data)
+                    putExtra(CaptureService.EXTRA_PLAYER_GROUP, selectedPlayerGroup)
                 }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent)
                 else startService(serviceIntent)
