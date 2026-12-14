@@ -149,9 +149,10 @@ object AimPlanner {
         // Only a detected central medallion may promote a ball to EIGHT.
         // A generic dark shell is not sufficient evidence for the 8-ball.
         val eightBallCandidates = reliableObjects.filter { it.kind == BallKind.EIGHT }
-        val ordinaryObjects = reliableObjects.filter {
-            it.kind != BallKind.EIGHT && it.kind != BallKind.DARK
-        }
+        // A DARK classification is not enough to call the 8-ball, but it
+        // is still an unresolved object ball and must block an 8-ball-only
+        // recommendation until it is identified or disappears.
+        val ordinaryObjects = reliableObjects.filter { it.kind != BallKind.EIGHT }
         val groupObjects = when (playerGroup) {
             PlayerGroup.OPEN -> ordinaryObjects
             PlayerGroup.SOLIDS -> ordinaryObjects.filter { it.kind == BallKind.SOLID }
