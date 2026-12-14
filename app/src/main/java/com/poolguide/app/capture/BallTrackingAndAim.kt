@@ -70,11 +70,6 @@ class BallTracker(
  * inferred here. The service must withhold guidance when ball identity is uncertain.
  */
 object AimPlanner {
-    private val pockets = listOf(
-        0f to 0f, 0.5f to 0f, 1f to 0f,
-        0f to 1f, 0.5f to 1f, 1f to 1f
-    )
-
     private data class ObjectRoute(
         val pocketX: Float,
         val pocketY: Float,
@@ -90,7 +85,8 @@ object AimPlanner {
         balls: List<BallCandidate>,
         tableWidthPx: Float,
         tableHeightPx: Float,
-        playerGroup: PlayerGroup = PlayerGroup.OPEN
+        playerGroup: PlayerGroup = PlayerGroup.OPEN,
+        pocketLayout: PocketLayout = PocketLayout.DEFAULT
     ): AimGuide? {
         val cue = balls.filter { it.kind == BallKind.CUE && it.confidence >= 0.62f }
             .maxByOrNull { it.confidence } ?: return null
@@ -129,7 +125,9 @@ object AimPlanner {
             val cueY = cue.centerY * tableHeightPx
             if (hypot(ox - cueX, oy - cueY) < radiusPx * 2.1f) continue
 
-            for ((px, py) in pockets) {
+            for (pocket in pocketLayout.anchors) {
+                val px = pocket.x
+                val py = pocket.y
                 val pocketPx = px * tableWidthPx
                 val pocketPy = py * tableHeightPx
                 val directDx = pocketPx - ox
