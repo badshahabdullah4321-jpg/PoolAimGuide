@@ -69,6 +69,27 @@ class LiveBallDetectorTest {
         assertEquals(BallKind.SOLID, result.single().kind)
     }
 
+    @Test fun detectsBlackEightBallOnDimGreenFeltWithoutMergingTheCloth() {
+        val w = 80
+        val h = 60
+        val pixels = IntArray(w * h) { 0xff16351f.toInt() }
+        for (y in 22..38) for (x in 32..48) {
+            val dx = x - 40
+            val dy = y - 30
+            if (dx * dx + dy * dy <= 64) pixels[y * w + x] = 0xff171717.toInt()
+        }
+        for (y in 27..33) for (x in 37..43) {
+            val dx = x - 40
+            val dy = y - 30
+            if (dx * dx + dy * dy <= 9) pixels[y * w + x] = 0xffeeeeee.toInt()
+        }
+        pixels[30 * w + 40] = 0xff171717.toInt()
+
+        val result = LiveBallDetector.detect(w, h, pixels)
+        assertEquals(1, result.size)
+        assertEquals(BallKind.EIGHT, result.single().kind)
+    }
+
     @Test fun ignoresPlainFelt() {
         val pixels=IntArray(80*40) { 0xff168040.toInt() }
         assertTrue(LiveBallDetector.detect(80,40,pixels).isEmpty())
