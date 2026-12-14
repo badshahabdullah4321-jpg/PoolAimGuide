@@ -262,7 +262,7 @@ class CaptureService : Service() {
                                 latestShotOutcome = outcome
                                 Log.i(TAG, "SHOT_OUTCOME kind=${outcome.kind} disappeared=${outcome.disappearedBallIds} moved=${outcome.movedBallIds} confidence=${outcome.confidence}")
                             }
-                            latestAimGuide = if (ballsSettled) AimPlanner.plan(
+                            latestAimGuide = if (ballsSettled && latestShotOutcome?.kind != ShotOutcomeKind.STATE_UNCERTAIN) AimPlanner.plan(
                                 trackedBalls.map { it.ball },
                                 calibrationBounds.width() * image.width,
                                 calibrationBounds.height() * image.height
