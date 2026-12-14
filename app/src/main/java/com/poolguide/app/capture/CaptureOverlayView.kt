@@ -77,7 +77,13 @@ class CaptureOverlayView(
             fun sx(x: Float) = (bounds.left + x * bounds.width()) * width
             fun sy(y: Float) = (bounds.top + y * bounds.height()) * height
             c.drawLine(sx(g.cueX), sy(g.cueY), sx(g.ghostX), sy(g.ghostY), cuePathPaint)
-            if (g.bankX != null && g.bankY != null) {
+            if (g.shotType == "COMBO" && g.comboX != null && g.comboY != null &&
+                g.comboGhostX != null && g.comboGhostY != null) {
+                c.drawLine(sx(g.objectX), sy(g.objectY), sx(g.comboGhostX), sy(g.comboGhostY), objectPathPaint)
+                c.drawLine(sx(g.comboX), sy(g.comboY), sx(g.pocketX), sy(g.pocketY), objectPathPaint)
+                c.drawCircle(sx(g.comboGhostX), sy(g.comboGhostY), 6f * d, objectPathPaint)
+                c.drawCircle(sx(g.comboX), sy(g.comboY), 5f * d, objectPathPaint)
+            } else if (g.bankX != null && g.bankY != null) {
                 c.drawLine(sx(g.objectX), sy(g.objectY), sx(g.bankX), sy(g.bankY), objectPathPaint)
                 if (g.bank2X != null && g.bank2Y != null) {
                     c.drawLine(sx(g.bankX), sy(g.bankY), sx(g.bank2X), sy(g.bank2Y), objectPathPaint)
