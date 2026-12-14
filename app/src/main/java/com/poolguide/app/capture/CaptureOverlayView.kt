@@ -95,6 +95,7 @@ class CaptureOverlayView(
         val s = scan
         val status = when {
             s == null -> "STARTING TABLE SCAN"
+            s.reason.startsWith("FIXED ROI") -> "TABLE ROI READY"
             s.reason.startsWith("STABLE GEOMETRY") -> "TABLE GEOMETRY STABLE"
             s.reason.startsWith("VERIFYING") -> {
                 val progress = s.reason.substringAfter("VERIFYING ").substringBefore(" ").ifBlank { "0/6" }
