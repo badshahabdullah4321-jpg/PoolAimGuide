@@ -26,6 +26,8 @@ enum class BallKind { CUE, EIGHT, DARK, SOLID, STRIPED, COLORED, UNKNOWN }
  * components >= 7px wide. At the old 320x160 working size that discarded many
  * real balls. This version uses a green-hue rejection mask, tolerant small-ball
  * geometry, and classifies the complete disk rather than only its bright pixels.
+ * Cue and 8-ball identities use separate spatial evidence checks to reject
+ * white stripes and dark-shell glare as false identities.
  */
 object LiveBallDetector {
     private class Workspace {
