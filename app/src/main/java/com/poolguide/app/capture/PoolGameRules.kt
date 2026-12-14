@@ -26,7 +26,8 @@ data class ShotFacts(
     val eightPocketed: Boolean = false,
     val calledPocketMatched: Boolean? = null,
     val isBreak: Boolean = false,
-    val railContactsAfterFirst: Int = 0
+    val railContactsAfterFirst: Int = 0,
+    val groupChoice: TableGroup? = null
 )
 
 data class RuleDecision(
@@ -59,7 +60,6 @@ object PoolGameRules {
             ownRemaining > 0 -> when (assigned) {
                 TableGroup.SOLIDS -> shot.firstContact == BallKind.SOLID
                 TableGroup.STRIPES -> shot.firstContact == BallKind.STRIPED
-                null -> false
             }
             else -> shot.firstContact == BallKind.EIGHT
         }
@@ -118,14 +118,36 @@ object PoolGameRules {
 
         var next = state.copy(ballInHandFor = null)
         if (assigned == null && !shot.isBreak) {
-            val groupPocketed = shot.pocketed.firstOrNull {
-                it == BallKind.SOLID || it == BallKind.STRIPED
+            val solidsPocketed = shot.pocketed.any { it == BallKind.SOLID }
+            val stripesPocketed = shot.pocketed.any { it == BallKind.STRIPED }
+            val inferredGroup = when {
+                solidsPocketed && stripesPocketed -> shot.groupChoice
+                solidsPocketed -> TableGroup.SOLIDS
+                stripesPocketed -> TableGroup.STRIPES
+                else -> null
             }
-            if (groupPocketed != null) {
-                val own = if (groupPocketed == BallKind.SOLID) TableGroup.SOLIDS else TableGroup.STRIPES
+            if (solidsPocketed && stripesPocketed && inferredGroup == null) {
+                return RuleDecision(
+                    RuleResult.NEEDS_CALL,
+                    state,
+                    "Both groups were pocketed on the open-table shot; player group choice is required."
+                )
+            }
+            if (inferredGroup != null) {
+                val chosenWasPocketed = when (inferredGroup) {
+                    TableGroup.SOLIDS -> solidsPocketed
+                    TableGroup.STRIPES -> stripesPocketed
+                }
+                if (!chosenWasPocketed) {
+                    return RuleDecision(
+                        RuleResult.NEEDS_CALL,
+                        state,
+                        "Selected group was not pocketed; player group choice needs confirmation."
+                    )
+                }
                 next = next.copy(groups = next.groups + mapOf(
-                    player to own,
-                    opponent to if (own == TableGroup.SOLIDS) TableGroup.STRIPES else TableGroup.SOLIDS
+                    player to inferredGroup,
+                    opponent to if (inferredGroup == TableGroup.SOLIDS) TableGroup.STRIPES else TableGroup.SOLIDS
                 ))
             }
         }
