@@ -120,6 +120,24 @@ class BallTrackingAndAimTest {
         assertNull(AimPlanner.plan(balls, 960f, 480f, PlayerGroup.SOLIDS))
     }
 
+
+    @Test fun refusesAmbiguousCueBallIdentity() {
+        val balls = listOf(
+            BallCandidate(0.20f,0.5f,0.025f,0.94f,BallKind.CUE),
+            BallCandidate(0.80f,0.5f,0.025f,0.90f,BallKind.CUE),
+            BallCandidate(0.50f,0.5f,0.025f,0.95f,BallKind.SOLID)
+        )
+        assertNull(AimPlanner.plan(balls, 960f, 480f))
+    }
+
+    @Test fun genericDarkBallIsNeverPromotedToEightBall() {
+        val balls = listOf(
+            BallCandidate(0.20f,0.5f,0.025f,0.95f,BallKind.CUE),
+            BallCandidate(0.50f,0.5f,0.025f,0.95f,BallKind.DARK)
+        )
+        assertNull(AimPlanner.plan(balls, 960f, 480f))
+    }
+
     @Test fun canRecommendEightBallWhenItIsTheOnlyObjectBall() {
         val balls = listOf(
             BallCandidate(0.2f,0.5f,0.025f,0.95f,BallKind.CUE),
@@ -130,6 +148,6 @@ class BallTrackingAndAimTest {
             BallCandidate(0.2f,0.5f,0.025f,0.95f,BallKind.CUE),
             BallCandidate(0.55f,0.5f,0.025f,0.95f,BallKind.DARK)
         )
-        assertNotNull(AimPlanner.plan(darkOnly, 960f, 480f))
+        assertNull(AimPlanner.plan(darkOnly, 960f, 480f))
     }
 }
