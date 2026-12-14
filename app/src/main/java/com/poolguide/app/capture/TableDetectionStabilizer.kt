@@ -2,7 +2,7 @@ package com.poolguide.app.capture
 
 import kotlin.math.abs
 
-/** Short temporal consensus filter for noisy live-frame table candidates. */
+/** Temporal consensus filter with a latched geometry lock for noisy live gameplay frames. */
 class TableDetectionStabilizer(
     private val requiredFrames: Int = 6,
     private val coordinateTolerance: Float = 0.045f,
@@ -12,17 +12,20 @@ class TableDetectionStabilizer(
     private val history = ArrayDeque<TableDetection>()
     private var missingFrames = 0
     private var smoothedEdgePercent: Float? = null
+    private var lockedDetection: TableDetection? = null
 
     init {
         require(requiredFrames > 0)
         require(windowSize >= requiredFrames)
         require(coordinateTolerance > 0f)
+        require(toleratedMissingFrames >= 0)
     }
 
     fun reset() {
         history.clear()
         missingFrames = 0
         smoothedEdgePercent = null
+        lockedDetection = null
     }
 
     fun update(scan: TableScanDiagnostics): TableScanDiagnostics {
@@ -34,7 +37,18 @@ class TableDetectionStabilizer(
         val candidate = scan.detection
         if (candidate == null) {
             missingFrames++
-            if (missingFrames > toleratedMissingFrames) history.clear()
+            if (missingFrames > toleratedMissingFrames) {
+                history.clear()
+                lockedDetection = null
+            }
+            val lock = lockedDetection
+            if (lock != null) {
+                return scan.copy(
+                    detection = lock,
+                    edgePercent = edge,
+                    reason = "STABLE GEOMETRY CANDIDATE"
+                )
+            }
             val progress = bestCluster().size
             return scan.copy(
                 detection = null,
@@ -48,7 +62,13 @@ class TableDetectionStabilizer(
         while (history.size > windowSize) history.removeFirst()
 
         val cluster = bestCluster()
-        val accepted = if (cluster.size >= requiredFrames) medianDetection(cluster) else null
+        if (cluster.size >= requiredFrames) {
+            // Update the lock only after a fresh six-frame consensus. A single
+            // bad frame or a brief detector miss cannot make the UI re-verify.
+            lockedDetection = medianDetection(cluster)
+        }
+
+        val accepted = lockedDetection
         val reason = if (accepted != null) "STABLE GEOMETRY CANDIDATE"
             else "VERIFYING ${cluster.size}/$requiredFrames • CANDIDATE"
         return scan.copy(detection = accepted, edgePercent = edge, reason = reason)
