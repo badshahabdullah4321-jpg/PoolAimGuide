@@ -21,6 +21,8 @@ data class AimGuide(
     val bank2Y: Float? = null,
     val bank3X: Float? = null,
     val bank3Y: Float? = null,
+    val bank4X: Float? = null,
+    val bank4Y: Float? = null,
     val comboX: Float? = null,
     val comboY: Float? = null,
     val comboGhostX: Float? = null,
@@ -118,7 +120,9 @@ object AimPlanner {
         val bank2X: Float? = null,
         val bank2Y: Float? = null,
         val bank3X: Float? = null,
-        val bank3Y: Float? = null
+        val bank3Y: Float? = null,
+        val bank4X: Float? = null,
+        val bank4Y: Float? = null
     )
 
     fun plan(
@@ -229,6 +233,30 @@ object AimPlanner {
                         lengths.sum(), "THREE_RAIL",
                         points[1].first / tableWidthPx, points[1].second / tableHeightPx,
                         points[2].first / tableWidthPx, points[2].second / tableHeightPx
+                    )
+                    best = chooseRoute(balls, cue, obj, route, cueX, cueY, ox, oy, tableWidthPx, tableHeightPx, radiusPx, best)
+                }
+                for (r1 in Rail.values()) for (r2 in Rail.values())
+                    for (r3 in Rail.values()) for (r4 in Rail.values()) {
+                    val points = multiRailContact(
+                        ox, oy, pocketPx, pocketPy, tableWidthPx, tableHeightPx, listOf(r1, r2, r3, r4)
+                    ) ?: continue
+                    val lengths = mutableListOf<Float>()
+                    var previousX = ox
+                    var previousY = oy
+                    points.forEach { point ->
+                        lengths += hypot(point.first - previousX, point.second - previousY)
+                        previousX = point.first
+                        previousY = point.second
+                    }
+                    lengths += hypot(pocketPx - previousX, pocketPy - previousY)
+                    if (lengths.minOrNull()!! < radiusPx * 2f) continue
+                    val route = ObjectRoute(
+                        px, py, points[0].first / tableWidthPx, points[0].second / tableHeightPx,
+                        lengths.sum(), "FOUR_RAIL",
+                        points[1].first / tableWidthPx, points[1].second / tableHeightPx,
+                        points[2].first / tableWidthPx, points[2].second / tableHeightPx,
+                        points[3].first / tableWidthPx, points[3].second / tableHeightPx
                     )
                     best = chooseRoute(balls, cue, obj, route, cueX, cueY, ox, oy, tableWidthPx, tableHeightPx, radiusPx, best)
                 }
@@ -353,7 +381,7 @@ object AimPlanner {
     private fun threeRailContact(
         ox: Float, oy: Float, px: Float, py: Float, width: Float, height: Float, rails: List<Rail>
     ): List<Pair<Float, Float>>? {
-        if (rails.size != 3) return null
+        if (rails.size !in 3..4) return null
         var tileX = 0
         var tileY = 0
         rails.forEach { rail ->
@@ -396,7 +424,7 @@ object AimPlanner {
             crossings += Crossing(t, rail, false, k)
         }
         val ordered = crossings.sortedBy { it.t }
-        if (ordered.size != 3 || ordered.map { it.rail } != rails) return null
+        if (ordered.size != rails.size || ordered.map { it.rail } != rails) return null
         fun fold(value: Float, tile: Int, length: Float): Float =
             if (kotlin.math.abs(tile) % 2 == 0) value - tile * length else (tile + 1) * length - value
         return ordered.map { crossing ->
@@ -494,11 +522,14 @@ object AimPlanner {
         val bank2Y = route.bank2Y?.times(height)
         val bank3X = route.bank3X?.times(width)
         val bank3Y = route.bank3Y?.times(height)
+        val bank4X = route.bank4X?.times(width)
+        val bank4Y = route.bank4Y?.times(height)
         val objectPath = buildList {
             add(ox to oy)
             if (bankX != null && bankY != null) add(bankX to bankY)
             if (bank2X != null && bank2Y != null) add(bank2X to bank2Y)
             if (bank3X != null && bank3Y != null) add(bank3X to bank3Y)
+            if (bank4X != null && bank4Y != null) add(bank4X to bank4Y)
             add(pocketX to pocketY)
         }
         val blocked = balls.any { obstacle ->
@@ -521,13 +552,15 @@ object AimPlanner {
             "BANK" -> hypot(width, height) * 0.12f
             "TWO_RAIL" -> hypot(width, height) * 0.24f
             "THREE_RAIL" -> hypot(width, height) * 0.38f
+            "FOUR_RAIL" -> hypot(width, height) * 0.52f
             else -> 0f
         }
         val score = cueDistance + route.length * 0.45f + bankPenalty
         val guide = AimGuide(
             cue.centerX, cue.centerY, ghostX / width, ghostY / height,
             obj.centerX, obj.centerY, route.pocketX, route.pocketY, score,
-            route.bankX, route.bankY, route.shotType, route.bank2X, route.bank2Y, route.bank3X, route.bank3Y
+            route.bankX, route.bankY, route.shotType, route.bank2X, route.bank2Y,
+            route.bank3X, route.bank3Y, route.bank4X, route.bank4Y
         )
         return if (currentBest == null || score < currentBest.score) guide else currentBest
     }
