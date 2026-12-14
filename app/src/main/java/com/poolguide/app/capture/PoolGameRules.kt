@@ -126,6 +126,13 @@ object PoolGameRules {
                 stripesPocketed -> TableGroup.STRIPES
                 else -> null
             }
+            if (shot.groupChoice != null && inferredGroup != null && shot.groupChoice != inferredGroup) {
+                return RuleDecision(
+                    RuleResult.NEEDS_CALL,
+                    state,
+                    "Selected group conflicts with the only group pocketed on the open-table shot."
+                )
+            }
             if (solidsPocketed && stripesPocketed && inferredGroup == null) {
                 return RuleDecision(
                     RuleResult.NEEDS_CALL,
