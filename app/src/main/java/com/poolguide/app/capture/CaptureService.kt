@@ -306,7 +306,7 @@ class CaptureService : Service() {
         }
 
         val scan = TableGeometryDetector.diagnose(sampleWidth, sampleHeight, pixels)
-        val mapped = scan.detection?.let { detection ->
+        val mappedCandidate = scan.detection?.let { detection ->
             TableDetection(
                 (roiLeft + detection.left * roiSourceWidth) / sourceWidth,
                 (roiTop + detection.top * roiSourceHeight) / sourceHeight,
@@ -315,7 +315,27 @@ class CaptureService : Service() {
                 detection.confidence
             )
         }
-        return scan.copy(detection = mapped, reason = "ROI ${roiSourceWidth}x${roiSourceHeight}: ${scan.reason}")
+
+        // The user has already confirmed this fixed table ROI on-device. Keep that
+        // calibration authoritative when the edge pre-detector misses a live frame
+        // (animations, pockets/rails with low contrast, or transient capture noise).
+        // The detector remains diagnostic only; it must never strand the overlay in
+        // SEARCHING TABLE when the confirmed fixed region is available.
+        val fixedRegion = TableDetection(
+            calibrationBounds.left,
+            calibrationBounds.top,
+            calibrationBounds.right,
+            calibrationBounds.bottom,
+            1.0f
+        )
+        return scan.copy(
+            detection = mappedCandidate ?: fixedRegion,
+            reason = if (mappedCandidate != null) {
+                "FIXED ROI • GEOMETRY CANDIDATE"
+            } else {
+                "FIXED ROI ACTIVE • EDGE SCAN: ${scan.reason}"
+            }
+        )
     }
 
     private fun showOverlay() {
