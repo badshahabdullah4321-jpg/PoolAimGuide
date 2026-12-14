@@ -107,6 +107,7 @@ class CaptureOverlayView(
             outcome?.kind == ShotOutcomeKind.POT_CONFIRMED_CANDIDATE -> "POT CANDIDATE  •  PREPARING NEXT"
             outcome?.kind == ShotOutcomeKind.CUE_SCRATCH_CANDIDATE -> "CUE SCRATCH CANDIDATE"
             outcome?.kind == ShotOutcomeKind.SHOT_WITHOUT_POT -> "SHOT COMPLETE  •  NO POT"
+            outcome?.kind == ShotOutcomeKind.STATE_UNCERTAIN -> "SHOT RESULT UNCERTAIN  •  GUIDE PAUSED"
             guide != null -> "${guide!!.shotType} AIM GUIDE  •  ${balls.size} BALLS"
             balls.isNotEmpty() -> "BALL CANDIDATES  ${balls.size}"
             else -> status
