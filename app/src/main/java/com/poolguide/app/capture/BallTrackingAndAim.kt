@@ -181,7 +181,16 @@ object AimPlanner {
         }
         if (tFirst <= 0f || tSecond <= tFirst || tSecond >= 1f) return null
         val firstPoint = (ox + dx * tFirst) to (oy + dy * tFirst)
-        val secondPoint = (ox + dx * tSecond) to (oy + dy * tSecond)
+        val unfoldedSecondX = ox + dx * tSecond
+        val unfoldedSecondY = oy + dy * tSecond
+        // Fold the second rail contact back from the adjacent unfolded table tile.
+        val secondPoint = if (firstIsVertical) {
+            val foldedX = if (first == Rail.RIGHT) 2f * width - unfoldedSecondX else -unfoldedSecondX
+            foldedX to unfoldedSecondY
+        } else {
+            val foldedY = if (first == Rail.BOTTOM) 2f * height - unfoldedSecondY else -unfoldedSecondY
+            unfoldedSecondX to foldedY
+        }
         if (firstPoint.first !in 0f..width || firstPoint.second !in 0f..height ||
             secondPoint.first !in 0f..width || secondPoint.second !in 0f..height) return null
         return firstPoint to secondPoint
