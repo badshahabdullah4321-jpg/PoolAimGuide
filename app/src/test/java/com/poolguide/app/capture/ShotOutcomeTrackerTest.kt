@@ -9,7 +9,7 @@ class ShotOutcomeTrackerTest {
 
     @Test fun reportsObjectDisappearanceOnlyAfterSettling() {
         val tracker = ShotOutcomeTracker(requiredSettledFrames = 2)
-        val before = listOf(ball(1, 0.2f, BallKind.CUE), ball(2, 0.5f, BallKind.SOLID))
+        val before = listOf(ball(1, 0.2f, BallKind.CUE), ball(2, 0.95f, BallKind.SOLID))
         assertEquals(ShotOutcomeKind.NONE, tracker.update(before, false).kind)
         val moved = listOf(ball(1, 0.3f, BallKind.CUE))
         assertEquals(ShotOutcomeKind.NONE, tracker.update(moved, false).kind)
@@ -21,7 +21,7 @@ class ShotOutcomeTrackerTest {
 
     @Test fun distinguishesCueScratchCandidate() {
         val tracker = ShotOutcomeTracker(requiredSettledFrames = 1)
-        val before = listOf(ball(1, 0.2f, BallKind.CUE), ball(2, 0.5f, BallKind.STRIPED))
+        val before = listOf(ball(1, 0.02f, BallKind.CUE), ball(2, 0.5f, BallKind.STRIPED))
         tracker.update(before, false)
         val after = listOf(ball(2, 0.55f, BallKind.STRIPED))
         tracker.update(after, false)
