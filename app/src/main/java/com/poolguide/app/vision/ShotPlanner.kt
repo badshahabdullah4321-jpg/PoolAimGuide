@@ -7,12 +7,17 @@ import kotlin.math.min
 
 /**
  * Deterministic 2-D shot geometry. Coordinates are screen pixels in the captured frame.
- * This planner assumes the caller has supplied correctly detected ball centres and table rails.
+ *
+ * Candidate selection follows the graph/shortest-valid-path approach used by the
+ * MIT-licensed Brandon Abela 8-Ball-Pool-Analysis project, adapted independently
+ * for this Android overlay. It is geometry, not a trained AI model.
  */
 data class ShotPoint(val x: Double, val y: Double)
 
 object ShotPlanner {
     private const val EPS = 1e-6
+
+    private data class Candidate(val score: Double, val lines: List<GuideLine>)
 
     fun plan(
         cue: ShotPoint,
@@ -30,41 +35,53 @@ object ShotPlanner {
             ShotPoint(left, top), ShotPoint((left + right) / 2.0, top), ShotPoint(right, top),
             ShotPoint(left, bottom), ShotPoint((left + right) / 2.0, bottom), ShotPoint(right, bottom)
         )
-        val output = ArrayList<GuideLine>()
         val blockers = allBalls.filter { distance(it, cue) > ballRadius * 1.4 }
-        var colorIndex = 0
+        val output = ArrayList<GuideLine>()
 
-        for (target in objectBalls.take(12)) {
-            val color = palette[colorIndex++ % palette.size]
+        // Select the lowest-cost clear route per object ball rather than drawing
+        // every mathematically possible pocket route over the live game.
+        for ((targetIndex, target) in objectBalls.take(12).withIndex()) {
+            val color = palette[targetIndex % palette.size]
+            val candidates = ArrayList<Candidate>()
+
             for (pocket in pockets) {
                 val objectDirection = unit(pocket.x - target.x, pocket.y - target.y) ?: continue
-                val ghost = ShotPoint(target.x - objectDirection.x * ballRadius * 2.0,
-                    target.y - objectDirection.y * ballRadius * 2.0)
+                val ghost = ShotPoint(
+                    target.x - objectDirection.x * ballRadius * 2.0,
+                    target.y - objectDirection.y * ballRadius * 2.0
+                )
                 if (!inside(ghost, left, top, right, bottom, ballRadius)) continue
                 if (isBlocked(cue, ghost, blockers, ballRadius * 1.8, target)) continue
                 if (isBlocked(target, pocket, blockers, ballRadius * 1.8, target)) continue
 
-                // Cue-ball approach to the ghost-ball contact point.
-                output.add(line(cue, ghost, color, 3.2f))
-                // Object-ball path to the selected pocket.
-                output.add(line(target, pocket, color, 3.0f))
+                val routeCost = distance(cue, ghost) + distance(target, pocket)
+                val lines = ArrayList<GuideLine>()
+                lines.add(line(cue, ghost, color, 3.2f))
+                lines.add(line(target, pocket, color, 3.0f))
 
-                // First-order tangent path of the cue ball after an ideal full-ball collision.
+                // First-order tangent path of the cue ball after an ideal collision.
                 val approach = unit(ghost.x - cue.x, ghost.y - cue.y)
                 if (approach != null) {
                     val dot = approach.x * objectDirection.x + approach.y * objectDirection.y
-                    val tangentX = approach.x - dot * objectDirection.x
-                    val tangentY = approach.y - dot * objectDirection.y
-                    val tangent = unit(tangentX, tangentY)
+                    val tangent = unit(
+                        approach.x - dot * objectDirection.x,
+                        approach.y - dot * objectDirection.y
+                    )
                     if (tangent != null) {
                         val length = max(ballRadius * 3.0, min(distance(cue, ghost) * 0.65, ballRadius * 10.0))
-                        val end = ShotPoint(ghost.x + tangent.x * length, ghost.y + tangent.y * length)
-                        output.add(line(ghost, end, color, 1.8f))
+                        lines.add(line(
+                            ghost,
+                            ShotPoint(ghost.x + tangent.x * length, ghost.y + tangent.y * length),
+                            color,
+                            1.8f
+                        ))
                     }
                 }
+                candidates.add(Candidate(routeCost, lines))
             }
 
-            // One-cushion bank candidates, found by reflecting each pocket across a rail.
+            // One-cushion candidates use reflected-pocket geometry. A small cost
+            // penalty makes a clear direct route preferable when both are viable.
             for (pocket in pockets) {
                 val reflectedTargets = listOf(
                     ShotPoint(pocket.x, 2.0 * top - pocket.y),
@@ -78,17 +95,27 @@ object ShotPlanner {
                     if (isBlocked(target, bounce, blockers, ballRadius * 1.8, target)) continue
                     if (isBlocked(bounce, pocket, blockers, ballRadius * 1.8, target)) continue
                     val direction = unit(pocket.x - bounce.x, pocket.y - bounce.y) ?: continue
-                    val ghost = ShotPoint(target.x - direction.x * ballRadius * 2.0,
-                        target.y - direction.y * ballRadius * 2.0)
+                    val ghost = ShotPoint(
+                        target.x - direction.x * ballRadius * 2.0,
+                        target.y - direction.y * ballRadius * 2.0
+                    )
                     if (!inside(ghost, left, top, right, bottom, ballRadius)) continue
                     if (isBlocked(cue, ghost, blockers, ballRadius * 1.8, target)) continue
-                    output.add(line(cue, ghost, color, 2.4f))
-                    output.add(line(target, bounce, color, 2.5f))
-                    output.add(line(bounce, pocket, color, 2.5f))
+                    val lines = listOf(
+                        line(cue, ghost, color, 2.4f),
+                        line(target, bounce, color, 2.5f),
+                        line(bounce, pocket, color, 2.5f)
+                    )
+                    val routeCost = (distance(cue, ghost) + distance(target, bounce) + distance(bounce, pocket)) * 1.15
+                    candidates.add(Candidate(routeCost, lines))
                 }
             }
+
+            candidates.minByOrNull { it.score }?.let { output.addAll(it.lines) }
         }
-        return output
+        return output.filter {
+            it.x1.isFinite() && it.y1.isFinite() && it.x2.isFinite() && it.y2.isFinite()
+        }
     }
 
     private fun segmentRailIntersection(a: ShotPoint, b: ShotPoint, l: Double, t: Double, r: Double, bot: Double): ShotPoint? {
@@ -96,8 +123,7 @@ object ShotPlanner {
         val dy = b.y - a.y
         val candidates = ArrayList<Pair<Double, ShotPoint>>()
         if (abs(dx) > EPS) {
-            val xTs = listOf(l, r)
-            for (x in xTs) {
+            for (x in listOf(l, r)) {
                 val q = (x - a.x) / dx
                 val y = a.y + q * dy
                 if (q > EPS && q < 1.0 - EPS && y >= t - EPS && y <= bot + EPS) candidates.add(q to ShotPoint(x, y))
@@ -121,7 +147,8 @@ object ShotPlanner {
     }
 
     private fun distanceToSegment(p: ShotPoint, a: ShotPoint, b: ShotPoint): Double {
-        val dx = b.x - a.x; val dy = b.y - a.y
+        val dx = b.x - a.x
+        val dy = b.y - a.y
         val denom = dx * dx + dy * dy
         if (denom < EPS) return distance(p, a)
         val q = (((p.x - a.x) * dx + (p.y - a.y) * dy) / denom).coerceIn(0.0, 1.0)
