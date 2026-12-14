@@ -14,6 +14,16 @@ class PoolGameRulesTest {
         assertEquals(RuleResult.CONTINUE_TURN, result.result)
     }
 
+
+    @Test fun decrementsEveryPocketedBallOfSameGroup() {
+        val state = GameState(groups = mapOf(0 to TableGroup.SOLIDS, 1 to TableGroup.STRIPES), remainingSolids = 3)
+        val result = PoolGameRules.evaluate(
+            state,
+            ShotFacts(firstContact = BallKind.SOLID, pocketed = listOf(BallKind.SOLID, BallKind.SOLID))
+        )
+        assertEquals(1, result.nextState.remainingSolids)
+    }
+
     @Test fun wrongFirstContactIsFoulAndSwitchesTurn() {
         val state = GameState(groups = mapOf(0 to TableGroup.SOLIDS, 1 to TableGroup.STRIPES))
         val result = PoolGameRules.evaluate(state, ShotFacts(firstContact = BallKind.STRIPED))
