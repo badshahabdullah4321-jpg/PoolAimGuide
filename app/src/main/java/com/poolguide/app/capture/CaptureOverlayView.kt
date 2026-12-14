@@ -39,7 +39,7 @@ class CaptureOverlayView(
 
     fun setTouchStatus(value: String) { postInvalidateOnAnimation() }
     fun setBounds(r: RectF) { bounds.set(r); postInvalidateOnAnimation() }
-    fun updateFrame(n: Long, s: TableScanDiagnostics?, samples: Int = 0, sampling: Boolean = false, detectedBalls: List<BallCandidate> = emptyList(), aimGuide: AimGuide? = null) {
+    fun updateFrame(n: Long, s: TableScanDiagnostics?, samples: Int = 0, sampling: Boolean = false, detectedBalls: List<BallCandidate> = emptyList(), aimGuide: AimGuide? = null, outcome: ShotOutcome? = null) {
         frames = n
         scan = s
         datasetCount = samples
@@ -96,6 +96,9 @@ class CaptureOverlayView(
         }
         val displayStatus = when {
             datasetEnabled -> "DATASET  $datasetCount/200"
+            outcome?.kind == ShotOutcomeKind.POT_CONFIRMED_CANDIDATE -> "POT CANDIDATE  •  PREPARING NEXT"
+            outcome?.kind == ShotOutcomeKind.CUE_SCRATCH_CANDIDATE -> "CUE SCRATCH CANDIDATE"
+            outcome?.kind == ShotOutcomeKind.SHOT_WITHOUT_POT -> "SHOT COMPLETE  •  NO POT"
             guide != null -> "${guide!!.shotType} AIM GUIDE  •  ${balls.size} BALLS"
             balls.isNotEmpty() -> "BALL CANDIDATES  ${balls.size}"
             else -> status
