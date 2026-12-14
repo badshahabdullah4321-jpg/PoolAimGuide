@@ -92,12 +92,18 @@ object AimPlanner {
         val reliableObjects = balls.filter {
             it.kind != BallKind.CUE && it.kind != BallKind.UNKNOWN && it.confidence >= 0.58f
         }
-        // Never recommend the 8-ball while any reliably identified object ball remains.
-        // This is a conservative fallback until the player's assigned group is read
-        // from the live game HUD; it avoids a premature black-ball recommendation.
-        val ordinaryObjects = reliableObjects.filter { it.kind != BallKind.EIGHT }
-        val objects = if (ordinaryObjects.isNotEmpty()) ordinaryObjects
-            else reliableObjects.filter { it.kind == BallKind.EIGHT }
+        // A black ball whose tiny number medallion is not resolved may be classified
+        // DARK rather than EIGHT. Treat both as 8-ball candidates so a missed medallion
+        // can never make the black ball look like an ordinary target.
+        // Until the player's group is known, this is only a conservative 8-ball gate,
+        // not a complete solids/stripes legality decision.
+        val eightBallCandidates = reliableObjects.filter {
+            it.kind == BallKind.EIGHT || it.kind == BallKind.DARK
+        }
+        val ordinaryObjects = reliableObjects.filter {
+            it.kind != BallKind.EIGHT && it.kind != BallKind.DARK
+        }
+        val objects = if (ordinaryObjects.isNotEmpty()) ordinaryObjects else eightBallCandidates
         if (objects.isEmpty()) return null
 
         val radiusPx = cue.radius * tableWidthPx
