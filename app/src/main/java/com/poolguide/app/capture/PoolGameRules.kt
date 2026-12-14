@@ -60,6 +60,21 @@ object PoolGameRules {
             }
             else -> shot.firstContact == BallKind.EIGHT
         }
+        if (shot.eightPocketed || BallKind.EIGHT in shot.pocketed) {
+            if (shot.calledPocketMatched == null) {
+                return RuleDecision(RuleResult.NEEDS_CALL, state, "Called pocket is unknown; cannot decide the 8-ball result.")
+            }
+            val cleared = assigned != null && ownRemaining == 0
+            val won = cleared && shot.calledPocketMatched && !shot.cueScratch &&
+                (shot.firstContact == BallKind.EIGHT)
+            val next = state.copy(gameOver = true)
+            return RuleDecision(
+                if (won) RuleResult.WIN else RuleResult.LOSS,
+                next,
+                if (won) "Eight-ball legally pocketed in the called pocket."
+                else "Eight-ball pocketed before clearing the group, on a scratch, after wrong first contact, or in the wrong pocket."
+            )
+        }
         if (shot.cueScratch) {
             val next = state.copy(activePlayer = opponent)
             return RuleDecision(RuleResult.FOUL, next, "Cue-ball scratch: turn passes to opponent.", true)
@@ -67,19 +82,6 @@ object PoolGameRules {
         if (!legalFirst) {
             val next = state.copy(activePlayer = opponent)
             return RuleDecision(RuleResult.FOUL, next, "Wrong first contact or no object-ball contact.", true)
-        }
-
-        if (shot.eightPocketed || BallKind.EIGHT in shot.pocketed) {
-            val cleared = assigned != null && ownRemaining == 0
-            val called = shot.calledPocketMatched == true
-            val won = cleared && called && !shot.cueScratch
-            val next = state.copy(gameOver = true)
-            return RuleDecision(
-                if (won) RuleResult.WIN else RuleResult.LOSS,
-                next,
-                if (won) "Eight-ball legally pocketed in the called pocket."
-                else "Eight-ball pocketed before clearing the group or without a matching called pocket."
-            )
         }
 
         var next = state
