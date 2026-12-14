@@ -24,6 +24,41 @@ class PoolGameRulesTest {
         assertEquals(1, result.nextState.remainingSolids)
     }
 
+
+    @Test fun noRailAndNoPocketAfterFirstContactIsFoulWithBallInHand() {
+        val state = GameState(groups = mapOf(0 to TableGroup.SOLIDS, 1 to TableGroup.STRIPES))
+        val result = PoolGameRules.evaluate(
+            state,
+            ShotFacts(firstContact = BallKind.SOLID, railContactsAfterFirst = 0)
+        )
+        assertEquals(RuleResult.FOUL, result.result)
+        assertEquals(1, result.nextState.activePlayer)
+        assertEquals(1, result.nextState.ballInHandFor)
+    }
+
+    @Test fun legalBreakNeedsFourRailsOrPocketedBall() {
+        val illegal = PoolGameRules.evaluate(
+            GameState(),
+            ShotFacts(firstContact = BallKind.SOLID, isBreak = true, railContactsAfterFirst = 3)
+        )
+        assertEquals(RuleResult.FOUL, illegal.result)
+
+        val legal = PoolGameRules.evaluate(
+            GameState(),
+            ShotFacts(firstContact = BallKind.SOLID, isBreak = true, railContactsAfterFirst = 4)
+        )
+        assertNotEquals(RuleResult.FOUL, legal.result)
+    }
+
+    @Test fun eightBallOnBreakRequiresHouseRuleDecisionRatherThanAssumedLoss() {
+        val result = PoolGameRules.evaluate(
+            GameState(),
+            ShotFacts(firstContact = BallKind.SOLID, isBreak = true, eightPocketed = true)
+        )
+        assertEquals(RuleResult.NEEDS_CALL, result.result)
+        assertFalse(result.nextState.gameOver)
+    }
+
     @Test fun wrongFirstContactIsFoulAndSwitchesTurn() {
         val state = GameState(groups = mapOf(0 to TableGroup.SOLIDS, 1 to TableGroup.STRIPES))
         val result = PoolGameRules.evaluate(state, ShotFacts(firstContact = BallKind.STRIPED))
