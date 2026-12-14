@@ -27,7 +27,11 @@ class ShotOutcomeTracker(
     private var moving = false
     private var settledFrames = 0
 
-    fun update(balls: List<TrackedBall>, settled: Boolean): ShotOutcome {
+    fun update(
+        balls: List<TrackedBall>,
+        settled: Boolean,
+        pocketLayout: PocketLayout = PocketLayout.DEFAULT
+    ): ShotOutcome {
         val current = balls.associate { it.id to it.ball }
         val priorFrame = previousFrame
         if (priorFrame == null) {
@@ -62,7 +66,7 @@ class ShotOutcomeTracker(
             val disappeared = original.keys - current.keys
             val nearPocket = disappeared.filterTo(mutableSetOf()) { id ->
                 val lastSeen = lastSeenBeforeDisappearance[id] ?: priorFrame[id] ?: original[id] ?: return@filterTo false
-                isNearPocket(lastSeen.centerX, lastSeen.centerY)
+                isNearPocket(lastSeen.centerX, lastSeen.centerY, pocketLayout)
             }
             val cueDisappeared = nearPocket.any { original[it]?.kind == BallKind.CUE }
             val objectDisappeared = nearPocket.any { original[it]?.kind != BallKind.CUE }
@@ -85,15 +89,8 @@ class ShotOutcomeTracker(
         return ShotOutcome(ShotOutcomeKind.NONE)
     }
 
-    private fun isNearPocket(x: Float, y: Float): Boolean {
-        val pockets = listOf(
-            0f to 0f, 0.5f to 0f, 1f to 0f,
-            0f to 1f, 0.5f to 1f, 1f to 1f
-        )
-        return pockets.any { (px, py) ->
-            hypot(x - px, (y - py) * 0.5f) <= 0.085f
-        }
-    }
+    private fun isNearPocket(x: Float, y: Float, layout: PocketLayout): Boolean =
+        layout.nearestPocketDistance(x, y) <= 0.085f
 
     fun reset() {
         baseline = null
