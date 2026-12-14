@@ -14,6 +14,36 @@ class BallTrackingAndAimTest {
         assertTrue(tracker.update(emptyList()).isEmpty())
     }
 
+
+    @Test fun trackerUsesGlobalMatchingWhenOneTrackHasTwoNearbyCandidates() {
+        val tracker = BallTracker(maxDistance = 0.075f, smoothing = 0f)
+        val cue = BallCandidate(0.40f, 0.50f, 0.02f, 0.95f, BallKind.CUE)
+        val objectBall = BallCandidate(0.46f, 0.50f, 0.02f, 0.95f, BallKind.SOLID)
+        val initial = tracker.update(listOf(cue, objectBall))
+        val cueId = initial.first { it.ball.kind == BallKind.CUE }.id
+        val objectId = initial.first { it.ball.kind == BallKind.SOLID }.id
+
+        // The cue at 0.40 is close to both detections; the object at 0.46
+        // can only match the 0.43 detection inside the association radius.
+        val next = tracker.update(listOf(
+            BallCandidate(0.43f, 0.50f, 0.02f, 0.95f, BallKind.SOLID),
+            BallCandidate(0.35f, 0.50f, 0.02f, 0.95f, BallKind.CUE)
+        ))
+        assertEquals(cueId, next.single { it.ball.kind == BallKind.CUE }.id)
+        assertEquals(objectId, next.single { it.ball.kind == BallKind.SOLID }.id)
+    }
+
+    @Test fun trackerNeverTransfersCueIdentityToAnObjectBall() {
+        val tracker = BallTracker(smoothing = 0f)
+        val cueId = tracker.update(listOf(
+            BallCandidate(0.4f, 0.5f, 0.02f, 0.95f, BallKind.CUE)
+        )).single().id
+        val objectTrack = tracker.update(listOf(
+            BallCandidate(0.405f, 0.5f, 0.02f, 0.95f, BallKind.SOLID)
+        )).single()
+        assertNotEquals(cueId, objectTrack.id)
+    }
+
     @Test fun plannerCreatesGhostBallAndPocketPath() {
         val balls = listOf(
             BallCandidate(0.20f, 0.50f, 0.025f, 0.95f, BallKind.CUE),
