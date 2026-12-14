@@ -52,8 +52,22 @@ class MainActivity : Activity() {
                 status.text = "Capture stopped."
             }
         }
+        var samplingEnabled = false
+        val samplingButton = Button(this).apply {
+            text = "Start training-frame sampling"
+            setOnClickListener {
+                samplingEnabled = !samplingEnabled
+                val command = Intent(this@MainActivity, CaptureService::class.java).apply {
+                    action = CaptureService.ACTION_SET_DATASET_SAMPLING
+                    putExtra(CaptureService.EXTRA_DATASET_ENABLED, samplingEnabled)
+                }
+                startService(command)
+                text = if (samplingEnabled) "Stop training-frame sampling" else "Start training-frame sampling"
+                status.text = if (samplingEnabled) "Sampling requested: table-only frames are saved locally at 1 per second, up to 200." else "Training-frame sampling stopped. Saved images remain in Pictures/PoolAimGuideDataset."
+            }
+        }
         val note = TextView(this).apply {
-            text = "The calibrated table region is used internally for geometry scanning. No green frame or manual adjustment is required. Guidance only: you aim and shoot manually."
+            text = "The calibrated table region is used internally for geometry scanning. No green frame or manual adjustment is required. Guidance only: you aim and shoot manually. Training-frame sampling is optional, saves only the fixed table crop locally, and stops after 200 frames."
             textSize = 13f
             gravity = Gravity.CENTER
             setPadding(0, dp(18), 0, 0)
@@ -62,6 +76,7 @@ class MainActivity : Activity() {
         root.addView(status)
         root.addView(startButton)
         root.addView(stopButton)
+        root.addView(samplingButton)
         root.addView(note)
         setContentView(root)
     }
