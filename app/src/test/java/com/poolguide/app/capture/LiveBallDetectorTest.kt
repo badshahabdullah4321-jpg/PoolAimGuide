@@ -27,7 +27,9 @@ class LiveBallDetectorTest {
             if (dx * dx + dy * dy <= 9) pixels[y * 80 + x] = 0xffeeeeee.toInt()
         }
         pixels[30 * 80 + 40] = 0xff171717.toInt()
-        assertEquals(BallKind.EIGHT, LiveBallDetector.detect(80, 60, pixels).single().kind)
+        val detected = LiveBallDetector.detect(80, 60, pixels).single()
+        assertEquals(BallKind.EIGHT, detected.kind)
+        assertTrue(detected.confidence >= 0.45f)
     }
 
     @Test fun keepsAnUnmarkedDarkObjectSeparateFromTheEightBall() {
