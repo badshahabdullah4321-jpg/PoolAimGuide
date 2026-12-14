@@ -34,7 +34,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
         }
         status = TextView(this).apply {
-            text = "LIVE TABLE-FRAME SETUP\n\nFixed landscape reference: 1600 x 720 px. Table region: LEFT 316, TOP 171, RIGHT 1285, BOTTOM 654. Start capture and open 8 Ball Pool in landscape."
+            text = "FIXED TABLE REGION\n\nLandscape reference: 1600 x 720 px. LEFT 316, TOP 171, RIGHT 1285, BOTTOM 654. The app applies these coordinates automatically."
             textSize = 16f
             gravity = Gravity.CENTER
             setPadding(0, dp(24), 0, dp(24))
@@ -42,20 +42,6 @@ class MainActivity : Activity() {
         val startButton = Button(this).apply {
             text = "Start screen capture + overlay"
             setOnClickListener { beginCapturePermissionFlow() }
-        }
-        val frameButton = Button(this).apply {
-            text = "Show / adjust green frame"
-            setOnClickListener {
-                startService(Intent(this@MainActivity, CaptureService::class.java).setAction(CaptureService.ACTION_CALIBRATE))
-                status.text = "FIXED TABLE REGION ACTIVE\n\nReference: 1600 x 720 px. LEFT 316, TOP 171, RIGHT 1285, BOTTOM 654. The green frame is set to these permanent coordinates."
-            }
-        }
-        val resetButton = Button(this).apply {
-            text = "Reset frame to default"
-            setOnClickListener {
-                startService(Intent(this@MainActivity, CaptureService::class.java).setAction(CaptureService.ACTION_RESET_CALIBRATION))
-                status.text = "Confirmed table frame restored: LEFT 316, TOP 171, RIGHT 1285, BOTTOM 654."
-            }
         }
         val stopButton = Button(this).apply {
             text = "Stop capture"
@@ -65,7 +51,7 @@ class MainActivity : Activity() {
             }
         }
         val note = TextView(this).apply {
-            text = "PoolAimGuide uses the confirmed landscape table region: 1600 x 720 px; LEFT 316, TOP 171, RIGHT 1285, BOTTOM 654. Guidance only: you aim and shoot manually. Keep the game in landscape for this calibration."
+            text = "The calibrated table region is used internally for geometry scanning. No green frame or manual adjustment is required. Guidance only: you aim and shoot manually."
             textSize = 13f
             gravity = Gravity.CENTER
             setPadding(0, dp(18), 0, 0)
@@ -73,8 +59,6 @@ class MainActivity : Activity() {
         root.addView(heading)
         root.addView(status)
         root.addView(startButton)
-        root.addView(frameButton)
-        root.addView(resetButton)
         root.addView(stopButton)
         root.addView(note)
         setContentView(root)
@@ -104,7 +88,7 @@ class MainActivity : Activity() {
                 }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent)
                 else startService(serviceIntent)
-                status.text = "Capture starting. After the overlay appears, return to PoolAimGuide and tap Show / adjust green frame."
+                status.text = "Capture starting. The fixed table region is applied automatically; no green-frame adjustment is needed."
             } else status.text = "Screen capture not approved. Tap Start screen capture + overlay to try again."
         }
     }
