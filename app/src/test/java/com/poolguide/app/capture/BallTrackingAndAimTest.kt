@@ -61,4 +61,36 @@ class BallTrackingAndAimTest {
     @Test fun rejectsTwoRailsOnSameAxis() {
         assertNull(AimPlanner.twoRailContactForTest(50f,50f,20f,80f,100f,100f,"LEFT","RIGHT"))
     }
+
+    @Test fun refusesUncertainCueAndUnknownTarget() {
+        val noCue = listOf(
+            BallCandidate(0.2f,0.5f,0.025f,0.95f,BallKind.UNKNOWN),
+            BallCandidate(0.55f,0.5f,0.025f,0.95f,BallKind.SOLID)
+        )
+        assertNull(AimPlanner.plan(noCue, 960f, 480f))
+        val weakCue = listOf(
+            BallCandidate(0.2f,0.5f,0.025f,0.40f,BallKind.CUE),
+            BallCandidate(0.55f,0.5f,0.025f,0.95f,BallKind.SOLID)
+        )
+        assertNull(AimPlanner.plan(weakCue, 960f, 480f))
+    }
+
+    @Test fun doesNotRecommendEightBallWhileOtherBallsRemain() {
+        val balls = listOf(
+            BallCandidate(0.2f,0.5f,0.025f,0.95f,BallKind.CUE),
+            BallCandidate(0.55f,0.5f,0.025f,0.95f,BallKind.EIGHT),
+            BallCandidate(0.8f,0.5f,0.025f,0.95f,BallKind.STRIPED)
+        )
+        val guide = AimPlanner.plan(balls, 960f, 480f)
+        assertNotNull(guide)
+        assertEquals(0.8f, guide!!.objectX, 0.001f)
+    }
+
+    @Test fun canRecommendEightBallWhenItIsTheOnlyObjectBall() {
+        val balls = listOf(
+            BallCandidate(0.2f,0.5f,0.025f,0.95f,BallKind.CUE),
+            BallCandidate(0.55f,0.5f,0.025f,0.95f,BallKind.EIGHT)
+        )
+        assertNotNull(AimPlanner.plan(balls, 960f, 480f))
+    }
 }
