@@ -21,40 +21,45 @@ class ShotOutcomeTracker(
     private val requiredSettledFrames: Int = 3
 ) {
     private var baseline: Map<Int, BallCandidate>? = null
+    private var previousFrame: Map<Int, BallCandidate>? = null
     private var movedIds = emptySet<Int>()
     private var moving = false
     private var settledFrames = 0
 
     fun update(balls: List<TrackedBall>, settled: Boolean): ShotOutcome {
         val current = balls.associate { it.id to it.ball }
-        val previous = baseline
-        if (previous == null) {
+        val priorFrame = previousFrame
+        if (priorFrame == null) {
             baseline = current
+            previousFrame = current
             return ShotOutcome(ShotOutcomeKind.NONE)
         }
 
-        val changed = current.keys != previous.keys || current.any { (id, ball) ->
-            val old = previous[id] ?: return@any true
+        val changed = current.keys != priorFrame.keys || current.any { (id, ball) ->
+            val old = priorFrame[id] ?: return@any true
             hypot(ball.centerX - old.centerX, ball.centerY - old.centerY) > movementThreshold
         }
         if (changed) {
             moving = true
             settledFrames = 0
-            movedIds = current.keys.intersect(previous.keys).filterTo(mutableSetOf()) { id ->
-                val old = previous[id] ?: return@filterTo false
-                val fresh = current[id] ?: return@filterTo false
-                hypot(fresh.centerX - old.centerX, fresh.centerY - old.centerY) > movementThreshold
+            current.forEach { (id, fresh) ->
+                val old = priorFrame[id] ?: return@forEach
+                if (hypot(fresh.centerX - old.centerX, fresh.centerY - old.centerY) > movementThreshold) {
+                    movedIds = movedIds + id
+                }
             }
         } else if (moving && settled) {
             settledFrames++
         } else if (moving) {
             settledFrames = 0
         }
+        previousFrame = current
 
         if (moving && settledFrames >= requiredSettledFrames) {
-            val disappeared = previous.keys - current.keys
-            val cueDisappeared = disappeared.any { previous[it]?.kind == BallKind.CUE }
-            val objectDisappeared = disappeared.any { previous[it]?.kind != BallKind.CUE }
+            val original = baseline.orEmpty()
+            val disappeared = original.keys - current.keys
+            val cueDisappeared = disappeared.any { original[it]?.kind == BallKind.CUE }
+            val objectDisappeared = disappeared.any { original[it]?.kind != BallKind.CUE }
             val outcome = when {
                 cueDisappeared -> ShotOutcome(ShotOutcomeKind.CUE_SCRATCH_CANDIDATE, disappeared, movedIds, 0.75f)
                 objectDisappeared -> ShotOutcome(ShotOutcomeKind.POT_CONFIRMED_CANDIDATE, disappeared, movedIds, 0.70f)
@@ -74,6 +79,7 @@ class ShotOutcomeTracker(
 
     fun reset() {
         baseline = null
+        previousFrame = null
         movedIds = emptySet()
         moving = false
         settledFrames = 0
