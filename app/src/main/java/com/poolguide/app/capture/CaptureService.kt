@@ -271,7 +271,7 @@ class CaptureService : Service() {
                             trackedBalls = ballTracker.update(latestBalls)
                             val ballsSettled = ballMotionMonitor.update(trackedBalls)
                             if (!ballsSettled) latestShotOutcome = null
-                            val outcome = shotOutcomeTracker.update(trackedBalls, ballsSettled)
+                            val outcome = shotOutcomeTracker.update(trackedBalls, ballsSettled, pocketLayout)
                             if (outcome.kind != ShotOutcomeKind.NONE) {
                                 latestShotOutcome = outcome
                                 Log.i(TAG, "SHOT_OUTCOME kind=${outcome.kind} disappeared=${outcome.disappearedBallIds} moved=${outcome.movedBallIds} confidence=${outcome.confidence}")
