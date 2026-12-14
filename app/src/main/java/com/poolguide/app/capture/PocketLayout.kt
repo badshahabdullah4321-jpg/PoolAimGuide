@@ -30,9 +30,15 @@ data class PocketLayout(val anchors: List<PocketAnchor>) {
     companion object {
         fun load(context: Context): PocketLayout {
             val raw = context.getSharedPreferences("poolaimguide_calibration", Context.MODE_PRIVATE)
-                .getString("pockets_v1", null) ?: return DEFAULT
-            val values = raw.split(",").mapNotNull { it.toFloatOrNull() }
-            if (values.size != 12) return DEFAULT
+                .getString("pockets_v1", null)
+            return parseSerialized(raw)
+        }
+
+        internal fun parseSerialized(raw: String?): PocketLayout {
+            if (raw.isNullOrBlank()) return DEFAULT
+            val parts = raw.split(",")
+            if (parts.size != 12) return DEFAULT
+            val values = parts.map { it.toFloatOrNull() ?: return DEFAULT }
             return runCatching {
                 PocketLayout((0 until 6).map { PocketAnchor(values[it * 2], values[it * 2 + 1]) })
             }.getOrDefault(DEFAULT)
