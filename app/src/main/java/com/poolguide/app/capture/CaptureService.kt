@@ -44,6 +44,9 @@ class CaptureService : Service() {
     private var lastBallDetectionAt = 0L
     private var latestScan: TableScanDiagnostics? = null
     private var latestBalls: List<BallCandidate> = emptyList()
+    private var trackedBalls: List<TrackedBall> = emptyList()
+    private val ballTracker = BallTracker()
+    private var latestAimGuide: AimGuide? = null
     private val detectionStabilizer = TableDetectionStabilizer(requiredFrames = 6, coordinateTolerance = 0.045f)
     private val datasetSampler by lazy { DatasetFrameSampler(this) }
     @Volatile private var stopping = false
@@ -245,9 +248,15 @@ class CaptureService : Service() {
                         if (now - lastBallDetectionAt >= 100L) {
                             lastBallDetectionAt = now
                             latestBalls = detectBalls(image)
+                            trackedBalls = ballTracker.update(latestBalls)
+                            latestAimGuide = AimPlanner.plan(
+                                trackedBalls.map { it.ball },
+                                calibrationBounds.width() * image.width,
+                                calibrationBounds.height() * image.height
+                            )
                         }
                         val sampleCount = datasetSampler.sample(image, calibrationBounds, now)
-                        overlayView?.updateFrame(frameCount, latestScan, sampleCount, datasetSampler.isEnabled, latestBalls)
+                        overlayView?.updateFrame(frameCount, latestScan, sampleCount, datasetSampler.isEnabled, trackedBalls.map { it.ball }, latestAimGuide)
                         if (frameCount == 1L || frameCount % 120L == 0L) {
                             Log.d(TAG, "Captured frame=$frameCount size=${image.width}x${image.height} scan=${latestScan?.reason} edge=${latestScan?.edgePercent}")
                         }
@@ -288,6 +297,10 @@ class CaptureService : Service() {
             captureHeight = newHeight
             captureDensityDpi = densityDpi
             latestScan = null
+            latestBalls = emptyList()
+            trackedBalls = emptyList()
+            latestAimGuide = null
+            ballTracker.reset()
             detectionStabilizer.reset()
             android.os.Handler(android.os.Looper.getMainLooper()).post { recreateOverlay() }
             previous?.setOnImageAvailableListener(null, null)
