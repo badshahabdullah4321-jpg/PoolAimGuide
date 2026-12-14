@@ -18,7 +18,7 @@ class TableDetectionStabilizer(
     fun update(scan: TableScanDiagnostics): TableScanDiagnostics {
         val priorEdge = smoothedEdgePercent
         smoothedEdgePercent = if (priorEdge == null) scan.edgePercent
-            else priorEdge * 0.85f + scan.edgePercent * 0.15f
+            else priorEdge * 0.7f + scan.edgePercent * 0.3f
         val edge = smoothedEdgePercent ?: scan.edgePercent
         val candidate = scan.detection
         if (candidate == null) {
