@@ -123,21 +123,31 @@ class CaptureService : Service() {
         }
     }
 
-    /** Normalize OEM metrics to the current logical display orientation before creating MediaProjection. */
+    /**
+     * Read the physical display rotation rather than this Service's resource configuration.
+     * A Service can retain PORTRAIT resources while another Activity/game is visibly landscape;
+     * using resources.configuration here caused MediaProjection to be created at 720x1600.
+     */
     private fun currentCaptureMetrics(): DisplayMetrics {
         val metrics = DisplayMetrics()
         @Suppress("DEPRECATION")
-        (getSystemService(Context.WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(metrics)
-        val isLandscape = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-        if (isLandscape && metrics.widthPixels < metrics.heightPixels) {
-            val width = metrics.widthPixels
-            metrics.widthPixels = metrics.heightPixels
-            metrics.heightPixels = width
-        } else if (!isLandscape && metrics.widthPixels > metrics.heightPixels) {
+        val display = (getSystemService(Context.WINDOW_SERVICE) as WindowManager).defaultDisplay
+        @Suppress("DEPRECATION")
+        display.getRealMetrics(metrics)
+
+        val rotation = display.rotation
+        val displayIsLandscape =
+            rotation == android.view.Surface.ROTATION_90 ||
+            rotation == android.view.Surface.ROTATION_270
+
+        val metricsAreLandscape = metrics.widthPixels > metrics.heightPixels
+        if (displayIsLandscape != metricsAreLandscape) {
             val width = metrics.widthPixels
             metrics.widthPixels = metrics.heightPixels
             metrics.heightPixels = width
         }
+
+        Log.i(TAG, "Display metrics normalized: rotation=$rotation landscape=$displayIsLandscape size=${metrics.widthPixels}x${metrics.heightPixels} densityDpi=${metrics.densityDpi}")
         return metrics
     }
 
