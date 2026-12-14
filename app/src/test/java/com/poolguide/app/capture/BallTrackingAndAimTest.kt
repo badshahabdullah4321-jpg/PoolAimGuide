@@ -1,0 +1,32 @@
+package com.poolguide.app.capture
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class BallTrackingAndAimTest {
+    @Test fun trackerKeepsIdentityAcrossSmallMovement() {
+        val tracker = BallTracker()
+        val first = BallCandidate(0.30f, 0.40f, 0.02f, 0.9f, BallKind.CUE)
+        val second = first.copy(centerX = 0.315f, centerY = 0.405f)
+        val id1 = tracker.update(listOf(first)).single().id
+        val id2 = tracker.update(listOf(second)).single().id
+        assertEquals(id1, id2)
+        assertTrue(tracker.update(emptyList()).isEmpty())
+    }
+
+    @Test fun plannerCreatesGhostBallAndPocketPath() {
+        val balls = listOf(
+            BallCandidate(0.20f, 0.50f, 0.025f, 0.95f, BallKind.CUE),
+            BallCandidate(0.55f, 0.50f, 0.025f, 0.90f, BallKind.COLORED)
+        )
+        val guide = AimPlanner.plan(balls, 960f, 480f)
+        assertNotNull(guide)
+        assertTrue(guide!!.ghostX < guide.objectX)
+        assertTrue(guide.pocketX in 0f..1f && guide.pocketY in 0f..1f)
+    }
+
+    @Test fun plannerWaitsWhenCueBallIsNotIdentified() {
+        val balls = listOf(BallCandidate(0.4f,0.5f,0.02f,0.9f,BallKind.COLORED))
+        assertNull(AimPlanner.plan(balls, 900f, 450f))
+    }
+}
