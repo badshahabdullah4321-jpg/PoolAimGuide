@@ -300,7 +300,11 @@ object AimPlanner {
         if (blocked) return currentBest
 
         val cueDistance = hypot(ghostX - cueX, ghostY - cueY)
-        val bankPenalty = if (route.shotType == "BANK") hypot(width, height) * 0.12f else 0f
+        val bankPenalty = when (route.shotType) {
+            "BANK" -> hypot(width, height) * 0.12f
+            "TWO_RAIL" -> hypot(width, height) * 0.24f
+            else -> 0f
+        }
         val score = cueDistance + route.length * 0.45f + bankPenalty
         val guide = AimGuide(
             cue.centerX, cue.centerY, ghostX / width, ghostY / height,
