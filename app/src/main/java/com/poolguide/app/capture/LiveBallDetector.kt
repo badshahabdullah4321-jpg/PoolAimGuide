@@ -4,7 +4,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
 
-/** Lightweight color/shape candidate detector. Coordinates are normalized to the supplied ROI. */
+/** Ball proposals are normalized to the supplied table ROI. */
 data class BallCandidate(
     val centerX: Float,
     val centerY: Float,
@@ -15,25 +15,36 @@ data class BallCandidate(
 
 enum class BallKind { CUE, DARK, SOLID, STRIPED, COLORED, UNKNOWN }
 
+/**
+ * Lightweight table-ball detector for the RGBA frame copied by CaptureService.
+ *
+ * The old detector treated almost every non-green pixel as a ball and required
+ * components >= 7px wide. At the old 320x160 working size that discarded many
+ * real balls. This version uses a green-hue rejection mask, tolerant small-ball
+ * geometry, and classifies the complete disk rather than only its bright pixels.
+ */
 object LiveBallDetector {
     fun detect(width: Int, height: Int, pixels: IntArray): List<BallCandidate> {
         if (width < 8 || height < 8 || pixels.size < width * height) return emptyList()
-        val mask = BooleanArray(width * height)
-        for (i in 0 until width * height) mask[i] = isBallPixel(pixels[i])
-        val seen = BooleanArray(mask.size)
-        val queue = IntArray(mask.size)
+        val size = width * height
+        val mask = BooleanArray(size)
+        for (i in 0 until size) mask[i] = isBallPixel(pixels[i])
+
+        val seen = BooleanArray(size)
+        val queue = IntArray(size)
         val found = ArrayList<BallCandidate>()
-        for (start in mask.indices) {
+        for (start in 0 until size) {
             if (!mask[start] || seen[start]) continue
             var head = 0
             var tail = 0
             queue[tail++] = start
             seen[start] = true
-            var minX = width; var minY = height; var maxX = 0; var maxY = 0
+            var minX = width; var minY = height; var maxX = -1; var maxY = -1
             var sumX = 0L; var sumY = 0L; var count = 0
             while (head < tail) {
                 val p = queue[head++]
-                val x = p % width; val y = p / width
+                val x = p % width
+                val y = p / width
                 minX = min(minX, x); maxX = max(maxX, x)
                 minY = min(minY, y); maxY = max(maxY, y)
                 sumX += x; sumY += y; count++
@@ -42,65 +53,106 @@ object LiveBallDetector {
                     val nx = x + dx; val ny = y + dy
                     if (nx !in 0 until width || ny !in 0 until height) continue
                     val ni = ny * width + nx
-                    if (mask[ni] && !seen[ni]) { seen[ni] = true; queue[tail++] = ni }
+                    if (mask[ni] && !seen[ni]) {
+                        seen[ni] = true
+                        queue[tail++] = ni
+                    }
                 }
             }
+
             val bw = maxX - minX + 1
             val bh = maxY - minY + 1
             val diameter = (bw + bh) / 2f
             val aspect = min(bw, bh).toFloat() / max(bw, bh).toFloat()
             val fill = count.toFloat() / (bw * bh).coerceAtLeast(1)
-            if (count < 18 || diameter !in 7f..42f || aspect < 0.62f || fill !in 0.28f..1.0f) continue
+            // Real balls can be only 6-10 pixels across in a downsampled ROI.
+            if (count < 10 || diameter !in 5.2f..38f || aspect < 0.52f || fill !in 0.18f..1.0f) continue
+
             val cx = sumX.toFloat() / count
             val cy = sumY.toFloat() / count
             val radius = diameter / 2f
             val kind = classifyDisk(width, height, pixels, cx, cy, radius)
-            val shapeScore = (aspect * 0.55f + min(1f, fill / 0.72f) * 0.45f).coerceIn(0f, 1f)
-            found += BallCandidate(cx / width, cy / height, radius / width, shapeScore, kind)
+            val shapeScore = (aspect * 0.55f + min(1f, fill / 0.68f) * 0.45f).coerceIn(0f, 1f)
+            val confidence = (shapeScore * if (kind == BallKind.UNKNOWN) 0.72f else 1f).coerceIn(0f, 1f)
+            found += BallCandidate(cx / width, cy / height, radius / width, confidence, kind)
         }
         return found.sortedByDescending { it.confidence }.take(20)
     }
 
     private fun isBallPixel(color: Int): Boolean {
-        val r = color shr 16 and 255; val g = color shr 8 and 255; val b = color and 255
-        val maxC = max(r, max(g, b)); val minC = min(r, min(g, b))
-        val whiteOrGray = minC > 145 && maxC - minC < 100
-        val dark = maxC in 14..82
-        val nonFelt = !(g > r * 1.08f && g > b * 1.05f && g > 58)
-        val chromatic = nonFelt && maxC > 48 && maxC - minC > 22
-        return whiteOrGray || dark || chromatic
+        val r = color shr 16 and 255
+        val g = color shr 8 and 255
+        val b = color and 255
+        val hi = max(r, max(g, b))
+        val lo = min(r, min(g, b))
+        if (hi < 68) return hi >= 10 // black 8-ball and dark shadowed ball pixels
+        if (hi >= 150 && hi - lo <= 105) return true // white/cream cue and stripe
+        if (hi - lo < 24) return false
+        val hue = hueDegrees(r, g, b)
+        val saturation = (hi - lo).toFloat() / hi.coerceAtLeast(1)
+        // Reject green/teal felt, including moderately shadowed felt.
+        val greenFelt = hue in 72f..174f && g >= r * 0.88f && g >= b * 0.88f
+        return !greenFelt && saturation >= 0.22f && hi >= 70
     }
 
-    private fun classifyDisk(w: Int, h: Int, pixels: IntArray, cx: Float, cy: Float, radius: Float): BallKind {
-        var white = 0; var dark = 0; var chromatic = 0; var sampled = 0
+    private fun classifyDisk(
+        w: Int, h: Int, pixels: IntArray, cx: Float, cy: Float, radius: Float
+    ): BallKind {
+        var white = 0
+        var dark = 0
+        var chromatic = 0
+        var sampled = 0
         val r = max(2, radius.toInt())
-        for (y in max(0, cy.toInt()-r)..min(h-1, cy.toInt()+r)) {
-            for (x in max(0, cx.toInt()-r)..min(w-1, cx.toInt()+r)) {
-                val dx = x - cx; val dy = y - cy
-                if (dx*dx + dy*dy > radius*radius*0.72f) continue
-                val c = pixels[y*w+x]
-                val red = c shr 16 and 255; val green = c shr 8 and 255; val blue = c and 255
-                val hi = max(red, max(green, blue)); val lo = min(red, min(green, blue))
-                val felt = green > red * 1.08f && green > blue * 1.05f && green > 58
+        val innerRadiusSquared = radius * radius * 0.78f
+        for (y in max(0, cy.toInt() - r)..min(h - 1, cy.toInt() + r)) {
+            for (x in max(0, cx.toInt() - r)..min(w - 1, cx.toInt() + r)) {
+                val dx = x - cx
+                val dy = y - cy
+                if (dx * dx + dy * dy > innerRadiusSquared) continue
+                val c = pixels[y * w + x]
+                val red = c shr 16 and 255
+                val green = c shr 8 and 255
+                val blue = c and 255
+                val hi = max(red, max(green, blue))
+                val lo = min(red, min(green, blue))
+                val hue = hueDegrees(red, green, blue)
+                val felt = hue in 72f..174f && green >= red * 0.88f && green >= blue * 0.88f
+                if (felt) continue
                 sampled++
                 when {
-                    lo > 145 && hi-lo < 100 -> white++
-                    hi in 14..82 && hi-lo < 55 -> dark++
-                    !felt && hi > 48 && hi-lo > 22 -> chromatic++
+                    hi >= 150 && hi - lo <= 105 -> white++
+                    hi <= 78 -> dark++
+                    hi >= 68 && hi - lo >= 24 -> chromatic++
                 }
             }
         }
-        if (sampled == 0) return BallKind.UNKNOWN
-        val whiteRatio = white.toFloat()/sampled
-        val darkRatio = dark.toFloat()/sampled
-        val colorRatio = chromatic.toFloat()/sampled
+        if (sampled < 6) return BallKind.UNKNOWN
+        val whiteRatio = white.toFloat() / sampled
+        val darkRatio = dark.toFloat() / sampled
+        val colorRatio = chromatic.toFloat() / sampled
         return when {
-            whiteRatio > 0.72f -> BallKind.CUE
-            darkRatio > 0.62f -> BallKind.DARK
-            whiteRatio > 0.18f && colorRatio > 0.12f -> BallKind.STRIPED
-            colorRatio > 0.48f -> BallKind.SOLID
-            colorRatio > 0.25f -> BallKind.COLORED
+            whiteRatio >= 0.58f && darkRatio < 0.18f -> BallKind.CUE
+            darkRatio >= 0.55f -> BallKind.DARK
+            whiteRatio >= 0.16f && colorRatio >= 0.12f -> BallKind.STRIPED
+            colorRatio >= 0.42f -> BallKind.SOLID
+            colorRatio >= 0.22f -> BallKind.COLORED
             else -> BallKind.UNKNOWN
         }
+    }
+
+    private fun hueDegrees(r: Int, g: Int, b: Int): Float {
+        val rf = r / 255f
+        val gf = g / 255f
+        val bf = b / 255f
+        val hi = max(rf, max(gf, bf))
+        val lo = min(rf, min(gf, bf))
+        val delta = hi - lo
+        if (delta <= 0.0001f) return 0f
+        val hue = when (hi) {
+            rf -> 60f * (((gf - bf) / delta) % 6f)
+            gf -> 60f * (((bf - rf) / delta) + 2f)
+            else -> 60f * (((rf - gf) / delta) + 4f)
+        }
+        return if (hue < 0f) hue + 360f else hue
     }
 }
