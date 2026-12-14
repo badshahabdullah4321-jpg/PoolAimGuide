@@ -46,4 +46,19 @@ class BallTrackingAndAimTest {
     @Test fun rejectsUnknownBankRail() {
         assertNull(AimPlanner.bankContact(40f, 30f, 80f, 80f, 100f, 100f, "UNKNOWN"))
     }
+
+    @Test fun calculatesTwoCushionPathInPhysicalTableCoordinates() {
+        val path = AimPlanner.twoRailContactForTest(
+            50f, 50f, 20f, 80f, 100f, 100f, "RIGHT", "BOTTOM"
+        )
+        assertNotNull(path)
+        assertEquals(100f, path!!.first.first, 0.01f)
+        assertEquals(76.923f, path.first.second, 0.05f)
+        assertEquals(57.142f, path.second.first, 0.05f)
+        assertEquals(100f, path.second.second, 0.01f)
+    }
+
+    @Test fun rejectsTwoRailsOnSameAxis() {
+        assertNull(AimPlanner.twoRailContactForTest(50f,50f,20f,80f,100f,100f,"LEFT","RIGHT"))
+    }
 }
