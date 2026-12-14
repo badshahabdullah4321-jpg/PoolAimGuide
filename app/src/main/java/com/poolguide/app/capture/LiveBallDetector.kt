@@ -149,7 +149,6 @@ object LiveBallDetector {
                 // along diagonals; sqrt(2) compensates for that grid metric.
                 val radius = depth * 1.4142f
                 if (radius * 2f !in 7.5f..32f) continue
-                val minSeparation = max(3f, radius * 0.90f)
                 if (componentPeaks.any {
                     hypotDistance(it.first, it.second, cx, cy) < max(it.third, radius) * 0.90f
                 }) continue
