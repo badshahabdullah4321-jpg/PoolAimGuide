@@ -58,6 +58,29 @@ class BallTrackingAndAimTest {
         assertEquals(100f, path.second.second, 0.01f)
     }
 
+
+    @Test fun calculatesThreeCushionPathAcrossMirroredTiles() {
+        val path = AimPlanner.threeRailContactForTest(
+            50f, 50f, 20f, 80f, 100f, 100f,
+            listOf("RIGHT", "BOTTOM", "LEFT")
+        )
+        assertNotNull(path)
+        assertEquals(3, path!!.size)
+        assertEquals(100f, path[0].first, 0.02f)
+        assertEquals(70.588f, path[0].second, 0.05f)
+        assertEquals(28.571f, path[1].first, 0.05f)
+        assertEquals(100f, path[1].second, 0.02f)
+        assertEquals(0f, path[2].first, 0.02f)
+        assertEquals(88.235f, path[2].second, 0.05f)
+    }
+
+    @Test fun rejectsThreeCushionSequenceThatDoesNotMatchUnfoldedPath() {
+        assertNull(AimPlanner.threeRailContactForTest(
+            50f, 50f, 20f, 80f, 100f, 100f,
+            listOf("LEFT", "TOP", "RIGHT")
+        ))
+    }
+
     @Test fun rejectsTwoRailsOnSameAxis() {
         assertNull(AimPlanner.twoRailContactForTest(50f,50f,20f,80f,100f,100f,"LEFT","RIGHT"))
     }
