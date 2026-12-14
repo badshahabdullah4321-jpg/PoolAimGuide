@@ -54,6 +54,7 @@ class CaptureService : Service() {
     private var ballScanIntervalMs = 100L
     private var detectionDurationTotalMs = 0L
     private var detectionDurationSamples = 0
+    private var detectionPixelBuffer = IntArray(0)
     private var latestScan: TableScanDiagnostics? = null
     private var latestBalls: List<BallCandidate> = emptyList()
     private var trackedBalls: List<TrackedBall> = emptyList()
@@ -459,7 +460,9 @@ class CaptureService : Service() {
         val scale = maxOf(1, minOf(2, maxOf(roiW / 480, roiH / 240)))
         val w = (roiW + scale - 1) / scale
         val h = (roiH + scale - 1) / scale
-        val pixels = IntArray(w * h)
+        val requiredPixels = w * h
+        if (detectionPixelBuffer.size != requiredPixels) detectionPixelBuffer = IntArray(requiredPixels)
+        val pixels = detectionPixelBuffer
         val rowStride = plane.rowStride
         val pixelStride = plane.pixelStride
         for (y in 0 until h) for (x in 0 until w) {
