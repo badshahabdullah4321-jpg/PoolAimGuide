@@ -20,7 +20,11 @@ data class AimGuide(
     val bank2X: Float? = null,
     val bank2Y: Float? = null,
     val bank3X: Float? = null,
-    val bank3Y: Float? = null
+    val bank3Y: Float? = null,
+    val comboX: Float? = null,
+    val comboY: Float? = null,
+    val comboGhostX: Float? = null,
+    val comboGhostY: Float? = null
 )
 
 /** Nearest-neighbour frame association with a short miss grace period. */
@@ -189,6 +193,61 @@ object AimPlanner {
                         points[2].first / tableWidthPx, points[2].second / tableHeightPx
                     )
                     best = chooseRoute(balls, cue, obj, route, cueX, cueY, ox, oy, tableWidthPx, tableHeightPx, radiusPx, best)
+                }
+            }
+        }
+        // Two-object combination candidates: cue -> first legal ball -> second legal
+        // ball -> pocket. Keep these lower priority than direct and bank routes.
+        if (objects.size >= 2) {
+            for (first in objects) for (second in objects) {
+                if (first === second) continue
+                val firstX = first.centerX * tableWidthPx
+                val firstY = first.centerY * tableHeightPx
+                val secondX = second.centerX * tableWidthPx
+                val secondY = second.centerY * tableHeightPx
+                for (pocket in pocketLayout.anchors) {
+                    val pocketX = pocket.x * tableWidthPx
+                    val pocketY = pocket.y * tableHeightPx
+                    val secondDx = pocketX - secondX
+                    val secondDy = pocketY - secondY
+                    val secondLength = hypot(secondDx, secondDy)
+                    if (secondLength < radiusPx * 3f) continue
+                    val ux = secondDx / secondLength
+                    val uy = secondDy / secondLength
+                    val secondGhostX = secondX - ux * radiusPx * 2f
+                    val secondGhostY = secondY - uy * radiusPx * 2f
+                    val firstDx = secondGhostX - firstX
+                    val firstDy = secondGhostY - firstY
+                    val firstLength = hypot(firstDx, firstDy)
+                    if (firstLength < radiusPx * 2f) continue
+                    val fx = firstDx / firstLength
+                    val fy = firstDy / firstLength
+                    val firstGhostX = firstX - fx * radiusPx * 2f
+                    val firstGhostY = firstY - fy * radiusPx * 2f
+                    if (firstGhostX !in 0f..tableWidthPx || firstGhostY !in 0f..tableHeightPx) continue
+                    val cueDistance = hypot(firstGhostX - cueX, firstGhostY - cueY)
+                    val pathBlocked = balls.any { obstacle ->
+                        if (obstacle === cue || obstacle === first || obstacle === second) false
+                        else {
+                            val bx = obstacle.centerX * tableWidthPx
+                            val by = obstacle.centerY * tableHeightPx
+                            val clearance = radiusPx + obstacle.radius * tableWidthPx * 1.5f
+                            pointSegmentDistance(bx, by, cueX, cueY, firstGhostX, firstGhostY) < clearance ||
+                                pointSegmentDistance(bx, by, firstX, firstY, secondGhostX, secondGhostY) < clearance ||
+                                pointSegmentDistance(bx, by, secondX, secondY, pocketX, pocketY) < clearance
+                        }
+                    }
+                    if (pathBlocked) continue
+                    val score = cueDistance + firstLength * 0.65f + secondLength * 0.55f +
+                        hypot(tableWidthPx, tableHeightPx) * 0.30f
+                    val comboGuide = AimGuide(
+                        cue.centerX, cue.centerY, firstGhostX / tableWidthPx, firstGhostY / tableHeightPx,
+                        first.centerX, first.centerY, pocket.x, pocket.y, score,
+                        shotType = "COMBO",
+                        comboX = second.centerX, comboY = second.centerY,
+                        comboGhostX = secondGhostX / tableWidthPx, comboGhostY = secondGhostY / tableHeightPx
+                    )
+                    if (best == null || score < best.score) best = comboGuide
                 }
             }
         }
