@@ -7,7 +7,7 @@ class PoolGameRulesTest {
     @Test fun assignsGroupsAfterFirstLegalPocketOnOpenTable() {
         val result = PoolGameRules.evaluate(
             GameState(),
-            ShotFacts(firstContact = BallKind.SOLID, pocketed = setOf(BallKind.SOLID))
+            ShotFacts(firstContact = BallKind.SOLID, pocketed = listOf(BallKind.SOLID))
         )
         assertEquals(TableGroup.SOLIDS, result.nextState.groups[0])
         assertEquals(TableGroup.STRIPES, result.nextState.groups[1])
