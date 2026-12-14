@@ -239,13 +239,13 @@ class CaptureService : Service() {
                     if (image != null) {
                         frameCount += 1
                         val now = SystemClock.elapsedRealtime()
-                        if (now - lastDetectionAt >= 250L) {
+                        if (now - lastDetectionAt >= 500L) {
                             lastDetectionAt = now
                             // Geometry diagnostics run only inside the confirmed table ROI.
                             // This remains a candidate scan, not an automatic CONFIRMED gate.
                             latestScan = detectionStabilizer.update(detectTable(image))
                         }
-                        if (now - lastBallDetectionAt >= 100L) {
+                        if (now - lastBallDetectionAt >= 250L) {
                             lastBallDetectionAt = now
                             latestBalls = detectBalls(image)
                             trackedBalls = ballTracker.update(latestBalls)
@@ -388,7 +388,10 @@ class CaptureService : Service() {
         val roiBottom = (calibrationBounds.bottom * image.height).toInt().coerceIn(roiTop + 1, image.height)
         val roiW = roiRight - roiLeft
         val roiH = roiBottom - roiTop
-        val scale = kotlin.math.ceil(maxOf(roiW / 640f, roiH / 320f)).toInt().coerceAtLeast(1)
+        // Keep the connected-component pass bounded: the previous 640x320 scan
+        // allocated several large arrays four times per second while the game ran.
+        // 320x160 is a deliberate first performance guard until a trained detector replaces it.
+        val scale = kotlin.math.ceil(maxOf(roiW / 320f, roiH / 160f)).toInt().coerceAtLeast(1)
         val w = (roiW + scale - 1) / scale
         val h = (roiH + scale - 1) / scale
         val pixels = IntArray(w * h)
