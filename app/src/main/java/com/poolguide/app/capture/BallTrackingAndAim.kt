@@ -69,11 +69,11 @@ class BallTracker(
 }
 
 /**
- * Deterministic direct-pocket and one-cushion bank planner.
+ * Deterministic direct, bank, three-cushion and two-object combination candidate planner.
  *
- * Coordinates are normalized to the detected table ROI. This is geometric guidance,
- * not a complete 8-ball rules engine: legal group/turn state and spin/power are not
- * inferred here. The service must withhold guidance when ball identity is uncertain.
+ * Coordinates are normalized to the detected table ROI. Route geometry is an ideal
+ * rectangular-table approximation; spin, speed, cushion response and full game-state
+ * inference are not estimated. The service withholds guidance when identity is uncertain.
  */
 object AimPlanner {
     private data class ObjectRoute(
