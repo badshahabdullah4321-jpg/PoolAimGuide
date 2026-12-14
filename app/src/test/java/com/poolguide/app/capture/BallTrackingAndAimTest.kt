@@ -33,6 +33,23 @@ class BallTrackingAndAimTest {
         assertEquals(objectId, next.single { it.ball.kind == BallKind.SOLID }.id)
     }
 
+
+    @Test fun trackerMatchesConstrainedNeighbourBeforeFlexibleTrack() {
+        val tracker = BallTracker(maxDistance = 0.075f, smoothing = 0f)
+        val left = BallCandidate(0.40f, 0.50f, 0.02f, 0.95f, BallKind.SOLID)
+        val right = BallCandidate(0.46f, 0.50f, 0.02f, 0.95f, BallKind.SOLID)
+        val initial = tracker.update(listOf(left, right))
+        val leftId = initial.minBy { it.ball.centerX }.id
+        val rightId = initial.maxBy { it.ball.centerX }.id
+
+        val next = tracker.update(listOf(
+            BallCandidate(0.43f, 0.50f, 0.02f, 0.95f, BallKind.SOLID),
+            BallCandidate(0.35f, 0.50f, 0.02f, 0.95f, BallKind.SOLID)
+        ))
+        assertEquals(leftId, next.single { it.ball.centerX == 0.35f }.id)
+        assertEquals(rightId, next.single { it.ball.centerX == 0.43f }.id)
+    }
+
     @Test fun trackerNeverTransfersCueIdentityToAnObjectBall() {
         val tracker = BallTracker(smoothing = 0f)
         val cueId = tracker.update(listOf(
