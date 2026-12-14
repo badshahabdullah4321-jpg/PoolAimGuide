@@ -182,7 +182,9 @@ class CaptureService : Service() {
                         val now = SystemClock.elapsedRealtime()
                         if (now - lastDetectionAt >= 250L) {
                             lastDetectionAt = now
-                            latestScan = null // Screen-dimension measurement phase; table detection starts after dimensions are verified.
+                            // Geometry diagnostics run only inside the confirmed table ROI.
+                            // This remains a candidate scan, not an automatic CONFIRMED gate.
+                            latestScan = detectTable(image)
                         }
                         overlayView?.updateFrame(frameCount, latestScan)
                         if (frameCount == 1L || frameCount % 120L == 0L) {
@@ -227,48 +229,51 @@ class CaptureService : Service() {
         }
     }
 
-    /** Downsample RGBA capture before CPU-based colour-independent edge geometry scan. */
+    /** Downsample only the user-confirmed table region before geometry diagnostics. */
     private fun detectTable(image: Image): TableScanDiagnostics {
-        val plane = image.planes.firstOrNull() ?: return TableScanDiagnostics(null,0,0,0f,0,0,0,"NO PLANE")
+        val plane = image.planes.firstOrNull()
+            ?: return TableScanDiagnostics(null, 0, 0, 0f, 0, 0, 0, "NO PLANE")
         val buffer = plane.buffer
         val pixelStride = plane.pixelStride
         val rowStride = plane.rowStride
         val sourceWidth = image.width
         val sourceHeight = image.height
-        val scale = maxOf(1, maxOf(sourceWidth, sourceHeight) / 360)
-        val sampleWidth = (sourceWidth + scale - 1) / scale
-        val sampleHeight = (sourceHeight + scale - 1) / scale
+
+        val roiLeft = (calibrationBounds.left * sourceWidth).toInt().coerceIn(0, sourceWidth - 1)
+        val roiTop = (calibrationBounds.top * sourceHeight).toInt().coerceIn(0, sourceHeight - 1)
+        val roiRight = (calibrationBounds.right * sourceWidth).toInt().coerceIn(roiLeft + 1, sourceWidth)
+        val roiBottom = (calibrationBounds.bottom * sourceHeight).toInt().coerceIn(roiTop + 1, sourceHeight)
+        val roiSourceWidth = roiRight - roiLeft
+        val roiSourceHeight = roiBottom - roiTop
+
+        val scale = maxOf(1, maxOf(roiSourceWidth, roiSourceHeight) / 360)
+        val sampleWidth = (roiSourceWidth + scale - 1) / scale
+        val sampleHeight = (roiSourceHeight + scale - 1) / scale
         val pixels = IntArray(sampleWidth * sampleHeight)
         for (y in 0 until sampleHeight) {
-            val sourceY = minOf(sourceHeight - 1, y * scale)
+            val sourceY = minOf(roiBottom - 1, roiTop + y * scale)
             for (x in 0 until sampleWidth) {
-                val sourceX = minOf(sourceWidth - 1, x * scale)
+                val sourceX = minOf(roiRight - 1, roiLeft + x * scale)
                 val offset = sourceY * rowStride + sourceX * pixelStride
                 val red = buffer.get(offset).toInt() and 0xff
                 val green = buffer.get(offset + 1).toInt() and 0xff
                 val blue = buffer.get(offset + 2).toInt() and 0xff
-                pixels[y * sampleWidth + x] = (0xff shl 24) or (red shl 16) or (green shl 8) or blue
+                pixels[y * sampleWidth + x] =
+                    (0xff shl 24) or (red shl 16) or (green shl 8) or blue
             }
         }
-        val left = 0
-        val top = 0
-        val roiWidth = sampleWidth
-        val roiHeight = sampleHeight
-        val roiPixels = pixels
-        val scan = TableGeometryDetector.diagnose(roiWidth, roiHeight, roiPixels)
-        val mapped = scan.detection?.let { d ->
+
+        val scan = TableGeometryDetector.diagnose(sampleWidth, sampleHeight, pixels)
+        val mapped = scan.detection?.let { detection ->
             TableDetection(
-                (left + d.left * roiWidth) / sampleWidth,
-                (top + d.top * roiHeight) / sampleHeight,
-                (left + d.right * roiWidth) / sampleWidth,
-                (top + d.bottom * roiHeight) / sampleHeight,
-                d.confidence
+                (roiLeft + detection.left * roiSourceWidth) / sourceWidth,
+                (roiTop + detection.top * roiSourceHeight) / sourceHeight,
+                (roiLeft + detection.right * roiSourceWidth) / sourceWidth,
+                (roiTop + detection.bottom * roiSourceHeight) / sourceHeight,
+                detection.confidence
             )
         }
-        return scan.copy(
-            detection = mapped,
-            reason = scan.reason
-        )
+        return scan.copy(detection = mapped, reason = "ROI ${roiSourceWidth}x${roiSourceHeight}: ${scan.reason}")
     }
 
     private fun showOverlay() {
