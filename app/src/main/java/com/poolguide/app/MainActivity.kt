@@ -34,7 +34,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
         }
         status = TextView(this).apply {
-            text = "LIVE TABLE-FRAME SETUP\n\nScreen reference: 720 x 1600 px (your last measurement). Start capture, open 8 Ball Pool in landscape, then show the frame."
+            text = "LIVE TABLE-FRAME SETUP\n\nFixed landscape reference: 1600 x 720 px. Table region: LEFT 316, TOP 171, RIGHT 1285, BOTTOM 654. Start capture and open 8 Ball Pool in landscape."
             textSize = 16f
             gravity = Gravity.CENTER
             setPadding(0, dp(24), 0, dp(24))
@@ -47,14 +47,14 @@ class MainActivity : Activity() {
             text = "Show / adjust green frame"
             setOnClickListener {
                 startService(Intent(this@MainActivity, CaptureService::class.java).setAction(CaptureService.ACTION_CALIBRATE))
-                status.text = "FRAME ACTIVE\n\nDrag the green TOP/RIGHT/BOTTOM/LEFT bars to resize, or the centre MOVE control to move the frame. Live touch and pixel-coordinate diagnostics appear on the overlay. Calibration is not saved on the phone."
+                status.text = "FIXED TABLE REGION ACTIVE\n\nReference: 1600 x 720 px. LEFT 316, TOP 171, RIGHT 1285, BOTTOM 654. The green frame is set to these permanent coordinates."
             }
         }
         val resetButton = Button(this).apply {
             text = "Reset frame to default"
             setOnClickListener {
                 startService(Intent(this@MainActivity, CaptureService::class.java).setAction(CaptureService.ACTION_RESET_CALIBRATION))
-                status.text = "Default frame restored. Adjust the green frame edges."
+                status.text = "Confirmed table frame restored: LEFT 316, TOP 171, RIGHT 1285, BOTTOM 654."
             }
         }
         val stopButton = Button(this).apply {
@@ -65,7 +65,7 @@ class MainActivity : Activity() {
             }
         }
         val note = TextView(this).apply {
-            text = "Drag the green TOP/RIGHT/BOTTOM/LEFT edge bars to fit the INSIDE playing surface. Drag the centre MOVE control to reposition the whole frame. Read the live pixel coordinates on the overlay and send me the final LEFT, TOP, RIGHT and BOTTOM values. This build does not save calibration on the phone."
+            text = "PoolAimGuide uses the confirmed landscape table region: 1600 x 720 px; LEFT 316, TOP 171, RIGHT 1285, BOTTOM 654. Guidance only: you aim and shoot manually. Keep the game in landscape for this calibration."
             textSize = 13f
             gravity = Gravity.CENTER
             setPadding(0, dp(18), 0, 0)
