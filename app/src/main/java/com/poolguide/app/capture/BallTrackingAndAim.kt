@@ -36,7 +36,12 @@ class BallTracker(
     private val maxMisses: Int = 3,
     private val smoothing: Float = 0.65f
 ) {
-    private data class Track(var id: Int, var ball: BallCandidate, var misses: Int = 0)
+    private data class Track(
+        var id: Int,
+        var ball: BallCandidate,
+        var misses: Int = 0,
+        var uncertainIdentityFrames: Int = 0
+    )
     private data class Match(val trackIndex: Int, val detectionIndex: Int, val distance: Float)
     private val tracks = mutableListOf<Track>()
     private var nextId = 1
@@ -82,10 +87,19 @@ class BallTracker(
             val track = tracks[match.trackIndex]
             val fresh = detections[match.detectionIndex]
             val old = track.ball
+            // Keep a previously strong cue/8 identity through at most two
+            // brief UNKNOWN frames (glare, animation or compression). Never
+            // transfer those identities to a positively classified object.
+            val retainSpecialIdentity = fresh.kind == BallKind.UNKNOWN &&
+                (old.kind == BallKind.CUE || old.kind == BallKind.EIGHT) &&
+                track.uncertainIdentityFrames < 2
+            if (fresh.kind == BallKind.UNKNOWN) track.uncertainIdentityFrames++
+            else track.uncertainIdentityFrames = 0
             track.ball = fresh.copy(
                 centerX = old.centerX * smoothing + fresh.centerX * (1f - smoothing),
                 centerY = old.centerY * smoothing + fresh.centerY * (1f - smoothing),
-                radius = old.radius * smoothing + fresh.radius * (1f - smoothing)
+                radius = old.radius * smoothing + fresh.radius * (1f - smoothing),
+                kind = if (retainSpecialIdentity) old.kind else fresh.kind
             )
             track.misses = 0
         }
@@ -98,9 +112,12 @@ class BallTracker(
 
     private fun compatible(previous: BallKind, current: BallKind): Boolean {
         if (previous == current) return true
-        if (previous == BallKind.CUE || current == BallKind.CUE) return false
+        if (previous == BallKind.CUE) return current == BallKind.UNKNOWN
+        if (current == BallKind.CUE) return previous == BallKind.UNKNOWN
+        if (previous == BallKind.EIGHT) return current == BallKind.UNKNOWN || current == BallKind.DARK
+        if (current == BallKind.EIGHT) return previous == BallKind.UNKNOWN || previous == BallKind.DARK
         // Object-ball classes can fluctuate with glare; preserve spatial identity
-        // across those changes while keeping cue and object tracks separate.
+        // across those changes while keeping the cue ball separate.
         return true
     }
 
