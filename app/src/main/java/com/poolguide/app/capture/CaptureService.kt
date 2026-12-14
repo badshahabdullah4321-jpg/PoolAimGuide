@@ -452,8 +452,11 @@ class CaptureService : Service() {
             x=0
             y=0
         }
-        // Calibration deliberately blocks all touches to the game underneath.
-        p.alpha = 1f
+        // Android 12+ restricts touch pass-through through untrusted overlays
+        // whose combined obscuring opacity exceeds the system threshold. Keep this
+        // transparent guide window below the single-window threshold; the separate
+        // AI toggle remains touchable and intercepts only its own small hit area.
+        p.alpha = 0.65f
         overlayParams=p
         overlayView=CaptureOverlayView(this,calibrationBounds,captureWidth,captureHeight,captureDensityDpi,resources.configuration.orientation)
         windowManager?.addView(overlayView,p)
