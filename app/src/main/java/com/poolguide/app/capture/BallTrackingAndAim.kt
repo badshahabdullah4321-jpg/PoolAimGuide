@@ -34,35 +34,61 @@ class BallTracker(
     private val smoothing: Float = 0.65f
 ) {
     private data class Track(var id: Int, var ball: BallCandidate, var misses: Int = 0)
+    private data class Match(val trackIndex: Int, val detectionIndex: Int, val distance: Float)
     private val tracks = mutableListOf<Track>()
     private var nextId = 1
 
+    /**
+     * Global greedy association: choose the shortest compatible pairs first.
+     * This avoids a nearby first track consuming a detection that is the only
+     * viable match for another track. Cue identity is never transferred to an
+     * object ball (or vice versa) when the detector briefly misclassifies it.
+     */
     fun update(detections: List<BallCandidate>): List<TrackedBall> {
-        val unmatched = detections.indices.toMutableSet()
         tracks.forEach { it.misses++ }
-        for (track in tracks) {
-            var bestIndex = -1
-            var bestDistance = maxDistance
-            for (index in unmatched) {
-                val candidate = detections[index]
-                val distance = hypot(candidate.centerX - track.ball.centerX, candidate.centerY - track.ball.centerY)
-                if (distance < bestDistance) { bestDistance = distance; bestIndex = index }
-            }
-            if (bestIndex >= 0) {
-                val fresh = detections[bestIndex]
-                val old = track.ball
-                track.ball = fresh.copy(
-                    centerX = old.centerX * smoothing + fresh.centerX * (1f - smoothing),
-                    centerY = old.centerY * smoothing + fresh.centerY * (1f - smoothing),
-                    radius = old.radius * smoothing + fresh.radius * (1f - smoothing)
+        val matches = mutableListOf<Match>()
+        tracks.forEachIndexed { trackIndex, track ->
+            detections.forEachIndexed { detectionIndex, candidate ->
+                if (!compatible(track.ball.kind, candidate.kind)) return@forEachIndexed
+                val distance = hypot(
+                    candidate.centerX - track.ball.centerX,
+                    candidate.centerY - track.ball.centerY
                 )
-                track.misses = 0
-                unmatched.remove(bestIndex)
+                if (distance < maxDistance) matches += Match(trackIndex, detectionIndex, distance)
             }
         }
+        val usedTracks = mutableSetOf<Int>()
+        val usedDetections = mutableSetOf<Int>()
+        matches.sortedBy { it.distance }.forEach { match ->
+            if (!usedTracks.add(match.trackIndex)) return@forEach
+            if (!usedDetections.add(match.detectionIndex)) {
+                usedTracks.remove(match.trackIndex)
+                return@forEach
+            }
+            val track = tracks[match.trackIndex]
+            val fresh = detections[match.detectionIndex]
+            val old = track.ball
+            track.ball = fresh.copy(
+                centerX = old.centerX * smoothing + fresh.centerX * (1f - smoothing),
+                centerY = old.centerY * smoothing + fresh.centerY * (1f - smoothing),
+                radius = old.radius * smoothing + fresh.radius * (1f - smoothing)
+            )
+            track.misses = 0
+        }
         tracks.removeAll { it.misses > maxMisses }
-        unmatched.forEach { index -> tracks += Track(nextId++, detections[index]) }
+        detections.indices.filterNot { it in usedDetections }.forEach { index ->
+            tracks += Track(nextId++, detections[index])
+        }
         return tracks.filter { it.misses == 0 }.map { TrackedBall(it.id, it.ball) }
+    }
+
+    private fun compatible(previous: BallKind, current: BallKind): Boolean {
+        if (previous == current) return true
+        if (previous == BallKind.CUE || current == BallKind.CUE) return false
+        // Coloured/dark classes can fluctuate with glare, but never let that
+        // uncertainty steal the cue-ball track.
+        return previous != BallKind.UNKNOWN && current != BallKind.UNKNOWN ||
+            previous == BallKind.UNKNOWN || current == BallKind.UNKNOWN
     }
 
     fun reset() { tracks.clear(); nextId = 1 }
