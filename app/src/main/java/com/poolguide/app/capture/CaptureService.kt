@@ -177,6 +177,18 @@ class CaptureService : Service() {
         imageReader = createImageReader(width, height)
 
         val callback = object : MediaProjection.Callback() {
+            // Android 14+ reports the actual captured-content dimensions. This matters
+            // when the user selects an app window or the captured region changes size.
+            // Keep the ImageReader, VirtualDisplay and overlay on the same pixel grid.
+            override fun onCapturedContentResize(width: Int, height: Int) {
+                if (Build.VERSION.SDK_INT >= 34 && width > 0 && height > 0) {
+                    captureHandler?.post {
+                        val density = currentCaptureMetrics().densityDpi
+                        resizeCaptureTo(width, height, density, "MediaProjection content resize")
+                    }
+                }
+            }
+
             override fun onStop() {
                 Log.w(TAG, "MediaProjection session ended by Android/user; capture cannot resume without fresh user consent")
                 android.os.Handler(android.os.Looper.getMainLooper()).post {
@@ -243,31 +255,40 @@ class CaptureService : Service() {
         }
     }
 
-    /** MediaProjection keeps its original buffer size unless resized after rotation. */
+    /** Display rotation fallback for Android versions before captured-content resize callbacks. */
     private fun resizeCaptureForCurrentOrientation() {
         if (stopping || virtualDisplay == null || captureHandler == null) return
         val metrics = currentCaptureMetrics()
-        val newWidth = metrics.widthPixels
-        val newHeight = metrics.heightPixels
-        if (newWidth == captureWidth && newHeight == captureHeight) return
+        resizeCaptureTo(metrics.widthPixels, metrics.heightPixels, metrics.densityDpi, "display rotation")
+    }
+
+    /**
+     * Keep all capture surfaces on one coordinate grid. Android 14+ can change the
+     * captured region independently of physical display rotation (for example app-window
+     * sharing), so dimensions must come from MediaProjection.Callback when available.
+     */
+    private fun resizeCaptureTo(newWidth: Int, newHeight: Int, densityDpi: Int, reason: String) {
+        if (stopping || virtualDisplay == null || captureHandler == null) return
+        if (newWidth <= 0 || newHeight <= 0) return
+        if (newWidth == captureWidth && newHeight == captureHeight && densityDpi == captureDensityDpi) return
 
         try {
             val replacement = createImageReader(newWidth, newHeight)
             val previous = imageReader
-            virtualDisplay?.resize(newWidth, newHeight, metrics.densityDpi)
+            virtualDisplay?.resize(newWidth, newHeight, densityDpi)
             virtualDisplay?.setSurface(replacement.surface)
             imageReader = replacement
             captureWidth = newWidth
             captureHeight = newHeight
-            captureDensityDpi = metrics.densityDpi
+            captureDensityDpi = densityDpi
             latestScan = null
             detectionStabilizer.reset()
             android.os.Handler(android.os.Looper.getMainLooper()).post { recreateOverlay() }
             previous?.setOnImageAvailableListener(null, null)
             previous?.close()
-            Log.i(TAG, "Resized screen capture for orientation: ${newWidth}x${newHeight}")
+            Log.i(TAG, "Resized screen capture ($reason): ${newWidth}x${newHeight} densityDpi=$densityDpi")
         } catch (error: Exception) {
-            Log.e(TAG, "Could not resize capture after orientation change", error)
+            Log.e(TAG, "Could not resize capture ($reason)", error)
         }
     }
 
