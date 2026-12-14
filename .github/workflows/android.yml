@@ -1,4 +1,5 @@
 name: PoolAimGuide Step 3 Android build
+# Rebuild after temporal geometry stabilization changes
 on:
   push:
     branches:
