@@ -53,7 +53,7 @@ class CaptureOverlayView(
             s == null -> "STARTING TABLE SCAN"
             s.reason.startsWith("STABLE GEOMETRY") -> "TABLE GEOMETRY STABLE"
             s.reason.startsWith("VERIFYING") -> {
-                val progress = Regex("""VERIFYING (\\d+/\\d+)""").find(s.reason)?.groupValues?.get(1) ?: "0/6"
+                val progress = s.reason.substringAfter("VERIFYING ").substringBefore(" ").ifBlank { "0/6" }
                 "CHECKING TABLE  $progress"
             }
             else -> "SEARCHING TABLE  0/6"
