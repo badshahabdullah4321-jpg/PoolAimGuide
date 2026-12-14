@@ -103,7 +103,7 @@ class BallTracker(
 }
 
 /**
- * Deterministic direct, bank, three-cushion and two-object combination candidate planner.
+ * Deterministic direct, one-to-four-cushion bank and two-object combination candidate planner.
  *
  * Coordinates are normalized to the detected table ROI. Route geometry is an ideal
  * rectangular-table approximation; spin, speed, cushion response and full game-state
