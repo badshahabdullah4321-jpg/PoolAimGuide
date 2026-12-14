@@ -47,7 +47,7 @@ class PoolGameRulesTest {
             GameState(),
             ShotFacts(firstContact = BallKind.SOLID, isBreak = true, railContactsAfterFirst = 4)
         )
-        assertNotEquals(RuleResult.FOUL, legal.result)
+        assertEquals(RuleResult.NEEDS_CALL, legal.result)
     }
 
     @Test fun eightBallOnBreakRequiresHouseRuleDecisionRatherThanAssumedLoss() {
