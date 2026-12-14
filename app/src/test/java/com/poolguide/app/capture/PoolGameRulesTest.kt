@@ -61,6 +61,16 @@ class PoolGameRulesTest {
         assertFalse(result.nextState.gameOver)
     }
 
+
+    @Test fun prematureEightBallIsLossEvenIfPocketCallWasNotObserved() {
+        val state = GameState(groups = mapOf(0 to TableGroup.SOLIDS, 1 to TableGroup.STRIPES), remainingSolids = 1)
+        val result = PoolGameRules.evaluate(
+            state,
+            ShotFacts(firstContact = BallKind.SOLID, eightPocketed = true, calledPocketMatched = null)
+        )
+        assertEquals(RuleResult.LOSS, result.result)
+    }
+
     @Test fun wrongCalledPocketLosesEightBallGame() {
         val state = GameState(groups = mapOf(0 to TableGroup.SOLIDS, 1 to TableGroup.STRIPES), remainingSolids = 0)
         val result = PoolGameRules.evaluate(state, ShotFacts(firstContact = BallKind.EIGHT, eightPocketed = true, calledPocketMatched = false))
