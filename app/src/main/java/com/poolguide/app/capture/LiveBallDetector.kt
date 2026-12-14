@@ -24,15 +24,38 @@ enum class BallKind { CUE, EIGHT, DARK, SOLID, STRIPED, COLORED, UNKNOWN }
  * geometry, and classifies the complete disk rather than only its bright pixels.
  */
 object LiveBallDetector {
+    private class Workspace {
+        var capacity = 0
+        var mask = BooleanArray(0)
+        var seen = BooleanArray(0)
+        var queue = IntArray(0)
+
+        fun ensure(size: Int) {
+            if (capacity != size) {
+                capacity = size
+                mask = BooleanArray(size)
+                seen = BooleanArray(size)
+                queue = IntArray(size)
+            } else {
+                seen.fill(false)
+            }
+        }
+    }
+
+    private val workspaces = object : ThreadLocal<Workspace>() {
+        override fun initialValue() = Workspace()
+    }
+
     fun detect(width: Int, height: Int, pixels: IntArray): List<BallCandidate> {
         if (width < 8 || height < 8 || pixels.size < width * height) return emptyList()
         val size = width * height
         val feltColor = estimateFeltColor(pixels)
-        val mask = BooleanArray(size)
+        val workspace = workspaces.get()
+        workspace.ensure(size)
+        val mask = workspace.mask
+        val seen = workspace.seen
+        val queue = workspace.queue
         for (i in 0 until size) mask[i] = isBallPixel(pixels[i], feltColor)
-
-        val seen = BooleanArray(size)
-        val queue = IntArray(size)
         val found = ArrayList<BallCandidate>()
         for (start in 0 until size) {
             if (!mask[start] || seen[start]) continue
