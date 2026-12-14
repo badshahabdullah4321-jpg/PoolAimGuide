@@ -49,7 +49,7 @@ class CaptureService : Service() {
     private var latestBalls: List<BallCandidate> = emptyList()
     private var trackedBalls: List<TrackedBall> = emptyList()
     private val ballTracker = BallTracker()
-    private val ballMotionMonitor = BallMotionMonitor()
+    private val ballMotionMonitor = BallMotionMonitor(requiredStableFrames = 3)
     private val shotOutcomeTracker = ShotOutcomeTracker()
     private var latestShotOutcome: ShotOutcome? = null
     private var latestAimGuide: AimGuide? = null
