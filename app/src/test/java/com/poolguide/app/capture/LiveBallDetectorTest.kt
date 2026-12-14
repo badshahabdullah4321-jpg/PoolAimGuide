@@ -32,6 +32,17 @@ class LiveBallDetectorTest {
         assertTrue(detected.confidence >= 0.45f)
     }
 
+
+    @Test fun centralWhiteGlareWithoutPrintedDarkMarkIsNotEightBall() {
+        val pixels = ballImage(0xff171717.toInt())
+        for (y in 27..33) for (x in 37..43) {
+            val dx = x - 40
+            val dy = y - 30
+            if (dx * dx + dy * dy <= 9) pixels[y * 80 + x] = 0xffeeeeee.toInt()
+        }
+        assertEquals(BallKind.DARK, LiveBallDetector.detect(80, 60, pixels).single().kind)
+    }
+
     @Test fun keepsAnUnmarkedDarkObjectSeparateFromTheEightBall() {
         val pixels = ballImage(0xff171717.toInt())
         assertEquals(BallKind.DARK, LiveBallDetector.detect(80, 60, pixels).single().kind)
