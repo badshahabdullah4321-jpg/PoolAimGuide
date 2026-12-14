@@ -166,7 +166,10 @@ class CaptureService : Service() {
 
         val callback = object : MediaProjection.Callback() {
             override fun onStop() {
-                Log.i(TAG, "MediaProjection stopped by Android")
+                Log.w(TAG, "MediaProjection session ended by Android/user; capture cannot resume without fresh user consent")
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    Toast.makeText(this@CaptureService, "Screen sharing ended. Android requires you to tap Start screen capture again.", Toast.LENGTH_LONG).show()
+                }
                 stopCapture()
             }
         }
