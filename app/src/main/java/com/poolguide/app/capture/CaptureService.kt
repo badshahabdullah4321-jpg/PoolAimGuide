@@ -42,7 +42,7 @@ class CaptureService : Service() {
     private var frameCount = 0L
     private var lastDetectionAt = 0L
     private var latestScan: TableScanDiagnostics? = null
-    private val detectionStabilizer = TableDetectionStabilizer(requiredFrames = 6, coordinateTolerance = 0.018f)
+    private val detectionStabilizer = TableDetectionStabilizer(requiredFrames = 6, coordinateTolerance = 0.045f)
     @Volatile private var stopping = false
     private var projectionCallback: MediaProjection.Callback? = null
     private var displayListener: DisplayManager.DisplayListener? = null
