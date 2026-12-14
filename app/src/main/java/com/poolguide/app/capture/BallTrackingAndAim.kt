@@ -196,6 +196,15 @@ object AimPlanner {
         return firstPoint to secondPoint
     }
 
+    internal fun twoRailContactForTest(
+        objectX: Float, objectY: Float, pocketX: Float, pocketY: Float,
+        width: Float, height: Float, firstRail: String, secondRail: String
+    ): Pair<Pair<Float, Float>, Pair<Float, Float>>? {
+        val first = runCatching { Rail.valueOf(firstRail) }.getOrNull() ?: return null
+        val second = runCatching { Rail.valueOf(secondRail) }.getOrNull() ?: return null
+        return twoRailContact(objectX, objectY, pocketX, pocketY, width, height, first, second)
+    }
+
     /** Returns the rail contact point for a one-cushion reflected-pocket path. */
     internal fun bankContact(
         objectX: Float,
