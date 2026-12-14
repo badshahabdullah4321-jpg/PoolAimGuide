@@ -75,6 +75,20 @@ class MainActivity : Activity() {
             text = "Start screen capture + overlay"
             setOnClickListener { beginCapturePermissionFlow() }
         }
+        val calibrateButton = Button(this).apply {
+            text = "Calibrate table + 6 pockets"
+            setOnClickListener {
+                startService(Intent(this@MainActivity, CaptureService::class.java).setAction(CaptureService.ACTION_CALIBRATE))
+                status.text = "Calibration handles will appear over the game. Drag the four table edges and P1-P6 onto pocket centres; each release saves automatically."
+            }
+        }
+        val resetCalibrationButton = Button(this).apply {
+            text = "Reset calibration"
+            setOnClickListener {
+                startService(Intent(this@MainActivity, CaptureService::class.java).setAction(CaptureService.ACTION_RESET_CALIBRATION))
+                status.text = "Table and pocket calibration reset to defaults."
+            }
+        }
         val stopButton = Button(this).apply {
             text = "Stop capture"
             setOnClickListener {
@@ -132,6 +146,8 @@ class MainActivity : Activity() {
         root.addView(groupLabel)
         root.addView(groupSelector)
         root.addView(startButton)
+        root.addView(calibrateButton)
+        root.addView(resetCalibrationButton)
         root.addView(stopButton)
         root.addView(samplingButton)
         root.addView(exportButton)
