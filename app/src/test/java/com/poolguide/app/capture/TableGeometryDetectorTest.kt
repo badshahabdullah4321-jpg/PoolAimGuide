@@ -58,6 +58,13 @@ class TableGeometryDetectorTest {
         assertTrue(result.bottom in 0.84f..0.96f)
     }
 
+    @Test fun diagnosticsReportUsableEdgeEvidence() {
+        val scan = TableGeometryDetector.diagnose(240, 140, frameWithTable(0xff287a38.toInt()))
+        assertNotNull(scan.detection)
+        assertTrue("Expected measurable horizontal and vertical edge evidence", scan.edgePercent > 0.1f)
+        assertTrue(scan.reason.startsWith("GEOMETRY CANDIDATE"))
+    }
+
     @Test fun rejectsFlatFrameWithoutRectangleEdges() {
         assertNull(TableGeometryDetector.detect(240, 140, IntArray(240 * 140) { 0xff303030.toInt() }))
     }
