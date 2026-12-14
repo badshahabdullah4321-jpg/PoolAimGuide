@@ -1,4 +1,5 @@
 from pathlib import Path
+import os
 import yaml
 from huggingface_hub import snapshot_download
 from ultralytics import YOLO
@@ -6,11 +7,14 @@ from ultralytics import YOLO
 ROOT = Path("training_data").resolve()
 ROOT.mkdir(parents=True, exist_ok=True)
 
-# Public MIT-licensed YOLO dataset: 16 numbered pool-ball classes.
+# Download with a Hugging Face token when configured. Single-worker downloads
+# reduce anonymous/shared-runner rate-limit pressure and resume cached files.
 snapshot_download(
     repo_id="nhantu2107/pool-detection",
     repo_type="dataset",
     local_dir=str(ROOT),
+    token=os.environ.get("HF_TOKEN") or None,
+    max_workers=1,
     allow_patterns=[
         "train/**", "valid/**", "test/**", "data.yaml",
         "README.md", "README.dataset.txt", "README.roboflow.txt"
