@@ -27,8 +27,9 @@ object LiveBallDetector {
     fun detect(width: Int, height: Int, pixels: IntArray): List<BallCandidate> {
         if (width < 8 || height < 8 || pixels.size < width * height) return emptyList()
         val size = width * height
+        val feltColor = estimateFeltColor(pixels)
         val mask = BooleanArray(size)
-        for (i in 0 until size) mask[i] = isBallPixel(pixels[i])
+        for (i in 0 until size) mask[i] = isBallPixel(pixels[i], feltColor)
 
         val seen = BooleanArray(size)
         val queue = IntArray(size)
@@ -71,7 +72,7 @@ object LiveBallDetector {
             val cx = sumX.toFloat() / count
             val cy = sumY.toFloat() / count
             val radius = diameter / 2f
-            val kind = classifyDisk(width, height, pixels, cx, cy, radius)
+            val kind = classifyDisk(width, height, pixels, cx, cy, radius, feltColor)
             val shapeScore = (aspect * 0.55f + min(1f, fill / 0.68f) * 0.45f).coerceIn(0f, 1f)
             val confidence = (shapeScore * if (kind == BallKind.UNKNOWN) 0.72f else 1f).coerceIn(0f, 1f)
             found += BallCandidate(cx / width, cy / height, radius / width, confidence, kind)
@@ -79,7 +80,49 @@ object LiveBallDetector {
         return found.sortedByDescending { it.confidence }.take(20)
     }
 
-    private fun isBallPixel(color: Int): Boolean {
+    private data class Rgb(val r: Int, val g: Int, val b: Int)
+
+    /**
+     * Estimate the felt from the dominant green pixels in the table crop.
+     * This lets a green object ball survive segmentation when its shade differs
+     * from the cloth; a blanket green-hue rejection used to erase green solids.
+     */
+    private fun estimateFeltColor(pixels: IntArray): Rgb? {
+        var red = 0L
+        var green = 0L
+        var blue = 0L
+        var count = 0
+        for (color in pixels) {
+            val r = color ushr 16 and 255
+            val g = color ushr 8 and 255
+            val b = color and 255
+            val hue = hueDegrees(r, g, b)
+            if (hue in 72f..174f && g >= r * 0.88f && g >= b * 0.88f) {
+                red += r
+                green += g
+                blue += b
+                count++
+            }
+        }
+        if (count < pixels.size / 100) return null
+        return Rgb((red / count).toInt(), (green / count).toInt(), (blue / count).toInt())
+    }
+
+    private fun isFeltPixel(color: Int, felt: Rgb?): Boolean {
+        val r = color ushr 16 and 255
+        val g = color ushr 8 and 255
+        val b = color and 255
+        val hue = hueDegrees(r, g, b)
+        val greenish = hue in 72f..174f && g >= r * 0.88f && g >= b * 0.88f
+        if (!greenish) return false
+        if (felt == null) return true
+        val dr = r - felt.r
+        val dg = g - felt.g
+        val db = b - felt.b
+        return dr * dr + dg * dg + db * db <= 38 * 38
+    }
+
+    private fun isBallPixel(color: Int, felt: Rgb?): Boolean {
         val r = color shr 16 and 255
         val g = color shr 8 and 255
         val b = color and 255
@@ -91,12 +134,11 @@ object LiveBallDetector {
         val hue = hueDegrees(r, g, b)
         val saturation = (hi - lo).toFloat() / hi.coerceAtLeast(1)
         // Reject green/teal felt, including moderately shadowed felt.
-        val greenFelt = hue in 72f..174f && g >= r * 0.88f && g >= b * 0.88f
-        return !greenFelt && saturation >= 0.22f && hi >= 70
+        return !isFeltPixel(color, felt) && saturation >= 0.22f && hi >= 70
     }
 
     private fun classifyDisk(
-        w: Int, h: Int, pixels: IntArray, cx: Float, cy: Float, radius: Float
+        w: Int, h: Int, pixels: IntArray, cx: Float, cy: Float, radius: Float, felt: Rgb?
     ): BallKind {
         var white = 0
         var dark = 0
@@ -118,8 +160,7 @@ object LiveBallDetector {
                 val hi = max(red, max(green, blue))
                 val lo = min(red, min(green, blue))
                 val hue = hueDegrees(red, green, blue)
-                val felt = hue in 72f..174f && green >= red * 0.88f && green >= blue * 0.88f
-                if (felt) continue
+                if (isFeltPixel(c, felt)) continue
                 sampled++
                 if (dx * dx + dy * dy <= radius * radius * 0.16f) {
                     centerSamples++
