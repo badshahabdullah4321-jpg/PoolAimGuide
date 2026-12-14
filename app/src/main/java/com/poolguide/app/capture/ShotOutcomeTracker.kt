@@ -71,6 +71,7 @@ class ShotOutcomeTracker(
             val cueDisappeared = nearPocket.any { original[it]?.kind == BallKind.CUE }
             val objectDisappeared = nearPocket.any { original[it]?.kind != BallKind.CUE }
             val outcome = when {
+                nearPocket.size > 1 -> ShotOutcome(ShotOutcomeKind.STATE_UNCERTAIN, nearPocket, movedIds, 0.35f)
                 cueDisappeared -> ShotOutcome(ShotOutcomeKind.CUE_SCRATCH_CANDIDATE, nearPocket, movedIds, 0.78f)
                 objectDisappeared -> ShotOutcome(ShotOutcomeKind.POT_CONFIRMED_CANDIDATE, nearPocket, movedIds, 0.74f)
                 disappeared.isNotEmpty() -> ShotOutcome(ShotOutcomeKind.STATE_UNCERTAIN, disappeared, movedIds, 0.30f)
