@@ -67,7 +67,9 @@ object LiveBallDetector {
             val aspect = min(bw, bh).toFloat() / max(bw, bh).toFloat()
             val fill = count.toFloat() / (bw * bh).coerceAtLeast(1)
             // Real balls can be only 6-10 pixels across in a downsampled ROI.
-            if (count < 10 || diameter !in 5.2f..38f || aspect < 0.52f || fill !in 0.18f..1.0f) continue
+            // Reject elongated UI/rail fragments and sparse shadows while keeping
+            // small balls visible in the downsampled live table crop.
+            if (count < 10 || diameter !in 7.5f..32f || aspect < 0.62f || fill !in 0.28f..1.0f) continue
 
             val cx = sumX.toFloat() / count
             val cy = sumY.toFloat() / count
@@ -128,13 +130,15 @@ object LiveBallDetector {
         val b = color and 255
         val hi = max(r, max(g, b))
         val lo = min(r, min(g, b))
+        // Reject the cloth before the dark-pixel shortcut. In dim captures,
+        // green felt can fall below the brightness threshold; accepting it as
+        // black-ball pixels merges the entire table into one component.
+        if (isFeltPixel(color, felt)) return false
         if (hi < 68) return hi >= 10 // black 8-ball and dark shadowed ball pixels
         if (hi >= 150 && hi - lo <= 105) return true // white/cream cue and stripe
         if (hi - lo < 24) return false
-        val hue = hueDegrees(r, g, b)
         val saturation = (hi - lo).toFloat() / hi.coerceAtLeast(1)
-        // Reject green/teal felt, including moderately shadowed felt.
-        return !isFeltPixel(color, felt) && saturation >= 0.22f && hi >= 70
+        return saturation >= 0.22f && hi >= 70
     }
 
     private fun classifyDisk(
