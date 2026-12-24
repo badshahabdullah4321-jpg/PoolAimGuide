@@ -22,7 +22,9 @@ import kotlin.math.min
  */
 object TableVision {
     private data class BallCandidate(val point: ShotPoint, val radius: Double, val whiteScore: Double, val group: BallGroup = BallGroup.UNKNOWN)
-    private val ballTracker = TemporalBallTracker()\n    private val cueBallSelector = CueBallSelector()
+    private val ballTracker = TemporalBallTracker()
+    private val cueBallSelector = CueBallSelector()
+    private val cueStickTracker = CueStickTracker()
 
     fun analyze(bitmap: Bitmap, matchAlreadyStarted: Boolean = false): GuideResult {
         val rgba = Mat()
