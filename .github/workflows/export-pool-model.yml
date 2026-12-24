@@ -61,7 +61,10 @@ jobs:
           Source checkpoint: sarataboas/8_BallPool_ComputerVision
           Experiment: exp10_yolo11s_imgsz1280_100epochs
           Architecture: YOLO11s
-          Source classes: Black, Cue, Solid, Striped
+          Dataset config: configs/data_no_dot.yaml
+          Number of classes: 4
+          Exact class mapping: 0=Black, 1=Cue, 2=Solid, 3=Striped
+          Dot is intentionally excluded from this checkpoint; class 2 is Solid, NOT Dot.
           Export: ONNX opset 17, 640x640 input
           IMPORTANT: This is a third-party pretrained billiards detector, not yet validated on the user's 8 Ball Pool screen recording.
           It does not detect table boundaries, pockets, cue-stick direction, spin, or shot power.
