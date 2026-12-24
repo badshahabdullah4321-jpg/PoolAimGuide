@@ -53,7 +53,9 @@ class CaptureService:Service(){
         if(code!=Activity.RESULT_OK||data==null){stopSelf();return START_NOT_STICKY}
         try{
             if(!OpenCVLoader.initLocal()){stopSelf();return START_NOT_STICKY}
-            if(!PoolBallDetector.initialize(this)){stopSelf();return START_NOT_STICKY}
+            // Keep capture alive if the ONNX model cannot initialize; TableVision can
+            // still use its conservative OpenCV fallback and the overlay reports the error.
+            PoolBallDetector.initialize(this)
             val manager=getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             projection=manager.getMediaProjection(code,data)
             projection?.registerCallback(object:MediaProjection.Callback(){override fun onStop(){stopSelf()}},handler)
