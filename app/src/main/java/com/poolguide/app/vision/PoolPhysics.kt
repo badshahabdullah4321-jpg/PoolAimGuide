@@ -21,13 +21,17 @@ object PoolPhysics {
         maxSteps: Int = 240,
         dt: Double = 1.0,
         friction: Double = 0.992,
-        cushionRestitution: Double = 0.88
+        cushionRestitution: Double = 0.88,
+        initialObjectVelocities: List<BallVelocity> = emptyList()
     ): PhysicsResult {
         require(right > left && bottom > top && ballRadius > 0.0)
         require(maxSteps > 0 && dt > 0.0)
         val r = ballRadius
         val balls = (listOf(PhysicsBall(0, cue, initialVx, initialVy)) +
-            objectBalls.mapIndexed { index, point -> PhysicsBall(index + 1, point) }).toMutableList()
+            objectBalls.mapIndexed { index, point ->
+                val velocity = initialObjectVelocities.getOrNull(index)
+                PhysicsBall(index + 1, point, velocity?.xPerSecond ?: 0.0, velocity?.yPerSecond ?: 0.0)
+            }).toMutableList()
         val points = balls.map { mutableListOf(it.center) }
         var collisions = 0
         var cushions = 0
