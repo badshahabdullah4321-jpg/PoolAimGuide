@@ -17,7 +17,7 @@ import android.view.Gravity
 import android.view.WindowManager
 import com.poolguide.app.overlay.AimOverlayView
 import com.poolguide.app.vision.GuideResult
-import com.poolguide.app.vision.TableVision
+import com.poolguide.app.vision.TableVision\nimport com.poolguide.app.vision.PoolBallDetector
 import org.opencv.android.OpenCVLoader
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
@@ -51,7 +51,7 @@ class CaptureService:Service(){
         val data=intent?.getParcelableExtra<Intent>(EXTRA_RESULT_DATA)
         if(code!=Activity.RESULT_OK||data==null){stopSelf();return START_NOT_STICKY}
         try{
-            if(!OpenCVLoader.initLocal()){stopSelf();return START_NOT_STICKY}
+            if(!OpenCVLoader.initLocal()){stopSelf();return START_NOT_STICKY}\n            if(!PoolBallDetector.initialize(this)){stopSelf();return START_NOT_STICKY}
             val manager=getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             projection=manager.getMediaProjection(code,data)
             projection?.registerCallback(object:MediaProjection.Callback(){override fun onStop(){stopSelf()}},handler)
