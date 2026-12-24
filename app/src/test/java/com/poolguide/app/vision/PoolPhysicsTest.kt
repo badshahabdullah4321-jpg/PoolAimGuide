@@ -13,7 +13,7 @@ class PoolPhysicsTest {
             maxSteps = 80
         )
         assertTrue(result.collisionCount > 0)
-        val objectPath = result.paths.first { it.ballId == 2 }
+        val objectPath = result.paths.first { it.ballId == 1 }
         assertTrue(objectPath.points.last().x > 40.0)
     }
 
