@@ -21,7 +21,7 @@ import kotlin.math.min
  * Hough detection is restricted to the detected felt region, not the whole screen.
  */
 object TableVision {
-    private data class BallCandidate(val point: ShotPoint, val radius: Double, val whiteScore: Double)
+    private data class BallCandidate(val point: ShotPoint, val radius: Double, val whiteScore: Double, val group: BallGroup = BallGroup.UNKNOWN)
     private val ballTracker = TemporalBallTracker()
 
     fun analyze(bitmap: Bitmap, matchAlreadyStarted: Boolean = false): GuideResult {
@@ -110,7 +110,8 @@ object TableVision {
                     if (d.classId !in 0..3) continue
                     aiCandidates.add(BallCandidate(
                         ShotPoint(x, y), d.radius,
-                        if (d.classId == 1) d.confidence else 0.0
+                        if (d.classId == 1) d.confidence else 0.0,
+                        when (d.classId) { 0 -> BallGroup.EIGHT; 1 -> BallGroup.UNKNOWN; 2 -> BallGroup.SOLID; 3 -> BallGroup.STRIPED; else -> BallGroup.UNKNOWN }
                     ))
                 }
             } finally { tableCrop.recycle() }
@@ -131,7 +132,7 @@ object TableVision {
                     ) continue
                     if (radius !in (expectedRadius * 0.62)..(expectedRadius * 1.48)) continue
                     if (candidates.any { hypot(it.point.x - x, it.point.y - y) < expectedRadius * 1.15 }) continue
-                    candidates.add(BallCandidate(ShotPoint(x, y), radius, whitePatchScore(hsv, x, y, radius)))
+                    candidates.add(BallCandidate(ShotPoint(x, y), radius, whitePatchScore(hsv, x, y, radius), BallGroup.UNKNOWN))
                 }
             }
 
@@ -186,6 +187,18 @@ object TableVision {
 
             val palette = intArrayOf(Color.CYAN, Color.YELLOW, Color.MAGENTA, Color.GREEN, Color.RED, Color.BLUE)
             val allBalls = candidates.map { it.point }
+            val solidCount = candidates.count { it.group == BallGroup.SOLID }
+            val stripedCount = candidates.count { it.group == BallGroup.STRIPED }
+            val eightCount = candidates.count { it.group == BallGroup.EIGHT }
+            val cueCount = candidates.count { it.whiteScore > 0.0 }
+            // Group assignment and table-open state are not yet reliably inferred from
+            // this screen. Keep the strategy engine fail-closed instead of guessing.
+            val strategy = PoolStrategy.advise(
+                candidates.filter { it.group != BallGroup.UNKNOWN }
+                    .map { StrategyBall(it.point, it.group) },
+                PoolGameState(currentPlayerGroup = null, tableOpen = false),
+                cue, pockets
+            )
             val lines = ShotPlanner.plan(
                 cue, objects, allBalls,
                 bounds.left.toDouble(), bounds.top.toDouble(),
@@ -204,7 +217,12 @@ object TableVision {
                 true,
                 detectCueStick(tableGray, cue, rect, radius, edges, stickSegments),
                 pockets,
-                ballTracker.lastVelocities
+                ballTracker.lastVelocities,
+                strategy.status,
+                solidCount,
+                stripedCount,
+                eightCount,
+                cueCount
             )
         } catch (_: Exception) {
             return GuideResult(message = "Detection uncertain • guides paused")
