@@ -6,5 +6,7 @@ data class GuideResult(
     val table:android.graphics.RectF?=null,
     val detectedBalls:Int=0,
     val message:String="Searching for table",
-    val guidesReady:Boolean=false
+    val guidesReady:Boolean=false,
+    val cueStickLine:GuideLine?=null,
+    val pockets:List<ShotPoint> = emptyList()
 )
