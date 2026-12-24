@@ -5,6 +5,7 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.view.View
 import com.poolguide.app.vision.GuideResult
+import com.poolguide.app.vision.PoolBallDetector
 
 class AimOverlayView(context:Context):View(context){
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
@@ -33,6 +34,10 @@ class AimOverlayView(context:Context):View(context){
         paint.style=Paint.Style.FILL;paint.color=0xEEFFFFFF.toInt()
         paint.textSize=17f*resources.displayMetrics.density
         val label=if(current.guidesReady) "PoolAimGuide • ${current.detectedBalls} balls" else "PoolAimGuide • ${current.message}"
-        canvas.drawText(label,12f*resources.displayMetrics.density,28f*resources.displayMetrics.density,paint)
+        val density=resources.displayMetrics.density
+        canvas.drawText(label,12f*density,28f*density,paint)
+        paint.textSize=11f*density
+        paint.color=if(PoolBallDetector.diagnostics().startsWith("AI READY")) 0xFF80CBC4.toInt() else 0xFFFFCC80.toInt()
+        canvas.drawText(PoolBallDetector.diagnostics(),12f*density,47f*density,paint)
     }
 }
