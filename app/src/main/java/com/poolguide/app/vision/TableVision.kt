@@ -190,7 +190,7 @@ object TableVision {
                 cue, objects, allBalls,
                 bounds.left.toDouble(), bounds.top.toDouble(),
                 bounds.right.toDouble(), bounds.bottom.toDouble(),
-                radius, palette
+                radius, palette, ballTracker.lastVelocities
             ).filter {
                 it.x1.isFinite() && it.y1.isFinite() && it.x2.isFinite() && it.y2.isFinite()
             }
