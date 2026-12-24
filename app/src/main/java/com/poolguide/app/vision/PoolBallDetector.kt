@@ -21,6 +21,16 @@ object PoolBallDetector {
  private const val N=640
  @Volatile private var env:OrtEnvironment?=null
  @Volatile private var session:OrtSession?=null
+ @Volatile private var status:String="Model not initialized"
+ @Volatile private var lastInferenceMs:Long=0L
+ @Volatile private var lastDetectionCount:Int=0
+ @Volatile private var lastError:String=""
+
+ fun diagnostics():String {
+  val state=if(session!=null) "AI READY" else "AI UNAVAILABLE"
+  val detail=if(lastError.isNotBlank()) " • $lastError" else ""
+  return "$state • ${lastInferenceMs}ms • $lastDetectionCount balls$detail"
+ }
 
  @Synchronized fun initialize(context:Context):Boolean {
   if(session!=null) return true
@@ -29,11 +39,22 @@ object PoolBallDetector {
    if(!file.exists()) context.assets.open("pool_yolo11s.onnx").use { input -> FileOutputStream(file).use { output -> input.copyTo(output) } }
    val e=OrtEnvironment.getEnvironment()
    val opts=OrtSession.SessionOptions().apply { setIntraOpNumThreads(2) }
-   env=e; session=e.createSession(file.absolutePath,opts); true
-  } catch(_:Exception) { false }
+   env=e; session=e.createSession(file.absolutePath,opts); status="AI ready"; lastError=""; true
+  } catch(ex:Exception) { status="AI init failed"; lastError=(ex.message ?: ex.javaClass.simpleName).take(72); false }
  }
 
  fun detect(bitmap:Bitmap):List<Detection> {
+  val started=android.os.SystemClock.elapsedRealtime()
+  return try {
+   detectInternal(bitmap).also { lastDetectionCount=it.size; lastInferenceMs=android.os.SystemClock.elapsedRealtime()-started }
+  } catch(ex:Exception) {
+   lastDetectionCount=0; lastInferenceMs=android.os.SystemClock.elapsedRealtime()-started
+   lastError=(ex.message ?: ex.javaClass.simpleName).take(72)
+   emptyList()
+  }
+ }
+
+ private fun detectInternal(bitmap:Bitmap):List<Detection> {
   val s=session ?: return emptyList()
   val e=env ?: return emptyList()
   val scale=N.toDouble()/max(bitmap.width,bitmap.height)
