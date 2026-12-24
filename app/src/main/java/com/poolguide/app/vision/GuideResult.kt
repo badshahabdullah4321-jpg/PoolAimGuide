@@ -9,5 +9,10 @@ data class GuideResult(
     val guidesReady:Boolean=false,
     val cueStickLine:GuideLine?=null,
     val pockets:List<ShotPoint> = emptyList(),
-    val ballVelocities:List<BallVelocity> = emptyList()
+    val ballVelocities:List<BallVelocity> = emptyList(),
+    val strategyMessage:String="Game state not verified",
+    val solidCount:Int=0,
+    val stripedCount:Int=0,
+    val eightCount:Int=0,
+    val cueCount:Int=0
 )
