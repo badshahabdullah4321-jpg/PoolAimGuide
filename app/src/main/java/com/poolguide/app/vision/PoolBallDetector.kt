@@ -46,7 +46,7 @@ object PoolBallDetector {
   val input=FloatArray(3*N*N); val plane=N*N
   for(i in pixels.indices){val c=pixels[i];input[i]=Color.red(c)/255f;input[plane+i]=Color.green(c)/255f;input[2*plane+i]=Color.blue(c)/255f}
   val tensor=OnnxTensor.createTensor(e,FloatBuffer.wrap(input),longArrayOf(1,3,N.toLong(),N.toLong()))
-  try {
+  return try {
    s.run(mapOf(s.inputNames.first() to tensor)).use { result ->
     val out=result.get(s.outputNames.first()).orElse(null) as? OnnxTensor ?: return emptyList()
     val shape=out.info.shape; val cf=shape.size==3 && shape[1]==8L
