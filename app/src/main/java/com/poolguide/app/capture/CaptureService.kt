@@ -155,7 +155,11 @@ class CaptureService:Service(){
     private fun scaleResult(result:GuideResult,factor:Float):GuideResult{
         val table=result.table?.let{android.graphics.RectF(it.left*factor,it.top*factor,it.right*factor,it.bottom*factor)}
         val lines=result.lines.map{it.copy(x1=it.x1*factor,y1=it.y1*factor,x2=it.x2*factor,y2=it.y2*factor)}
-        return result.copy(lines=lines,table=table)
+        val cueStick = result.cueStickLine?.let {
+            it.copy(x1=it.x1*factor,y1=it.y1*factor,x2=it.x2*factor,y2=it.y2*factor)
+        }
+        val pockets = result.pockets.map { ShotPoint(it.x*factor,it.y*factor) }
+        return result.copy(lines=lines,table=table,cueStickLine=cueStick,pockets=pockets)
     }
     private fun imageToBitmap(image:Image):Bitmap{
         val plane=image.planes[0];val stride=plane.rowStride;val pixel=plane.pixelStride
