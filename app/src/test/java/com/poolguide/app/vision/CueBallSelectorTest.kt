@@ -9,7 +9,9 @@ class CueBallSelectorTest {
         val selector = CueBallSelector()
         val point = ShotPoint(100.0, 100.0)
         assertNull(selector.select(listOf(CueCandidate(point, 0.95)), 5.0, 1000L))
-        assertEquals(point, selector.select(listOf(CueCandidate(ShotPoint(101.0, 100.0), 0.94)), 5.0, 1033L))
+        // On confirmation, the selector returns the current frame's measured center.
+        val confirmed = ShotPoint(101.0, 100.0)
+        assertEquals(confirmed, selector.select(listOf(CueCandidate(confirmed, 0.94)), 5.0, 1033L))
     }
 
     @Test fun rejectsAmbiguousCueCandidates() {
