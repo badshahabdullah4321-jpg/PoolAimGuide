@@ -69,16 +69,6 @@ object TableVision {
                 return GuideResult(message = "Waiting for a complete pool table")
             }
 
-            val pocketInset = max(5.0, min(rect.width, rect.height) * 0.035)
-            val pockets = listOf(
-                ShotPoint(rect.x + pocketInset, rect.y + pocketInset),
-                ShotPoint(rect.x + rect.width / 2.0, rect.y + pocketInset),
-                ShotPoint(rect.x + rect.width - pocketInset, rect.y + pocketInset),
-                ShotPoint(rect.x + pocketInset, rect.y + rect.height - pocketInset),
-                ShotPoint(rect.x + rect.width / 2.0, rect.y + rect.height - pocketInset),
-                ShotPoint(rect.x + rect.width - pocketInset, rect.y + rect.height - pocketInset)
-            )
-
             val bounds = RectF(
                 rect.x.toFloat(), rect.y.toFloat(),
                 (rect.x + rect.width).toFloat(), (rect.y + rect.height).toFloat()
@@ -90,6 +80,14 @@ object TableVision {
             val roi = gray.submat(rect)
             Imgproc.GaussianBlur(roi, tableGray, Size(7.0, 7.0), 1.5)
             val expectedRadius = max(5.0, min(rect.width, rect.height) * 0.017)
+            val pockets = PocketDetector.detect(tableGray, rect.x, rect.y, expectedRadius)
+            if (pockets.size < 4) {
+                return GuideResult(
+                    table = bounds,
+                    message = "Table located • validating pocket openings (" + pockets.size + "/6)",
+                    pockets = pockets
+                )
+            }
             Imgproc.HoughCircles(
                 tableGray, circles, Imgproc.HOUGH_GRADIENT, 1.25,
                 max(12.0, rect.width / 42.0), 105.0, 25.0,
