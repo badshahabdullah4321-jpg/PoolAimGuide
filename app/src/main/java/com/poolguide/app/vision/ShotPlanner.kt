@@ -42,7 +42,24 @@ object ShotPlanner {
         var colorIndex = 0
         var physicsGuideAdded = false
 
-        for (target in objectBalls.take(12)) {
+        // Rank targets by the easiest currently unobstructed direct pocket route.
+        // This is a geometry heuristic; group assignment and official foul rules
+        // still require reliable game-state input.
+        val rankedTargets = objectBalls.take(12).sortedBy { target ->
+            var best = Double.POSITIVE_INFINITY
+            for (pocket in pockets) {
+                val direction = unit(pocket.x - target.x, pocket.y - target.y) ?: continue
+                val ghost = ShotPoint(target.x - direction.x * ballRadius * 2.0,
+                    target.y - direction.y * ballRadius * 2.0)
+                if (!inside(ghost, left, top, right, bottom, ballRadius)) continue
+                if (isBlocked(cue, ghost, blockers, ballRadius * 1.8, target)) continue
+                if (isBlocked(target, pocket, blockers, ballRadius * 1.8, target)) continue
+                best = min(best, distance(cue, ghost) + distance(target, pocket) * 0.45)
+            }
+            best
+        }
+
+        for (target in rankedTargets) {
             val color = palette[colorIndex++ % palette.size]
             for (pocket in pockets) {
                 val objectDirection = unit(pocket.x - target.x, pocket.y - target.y) ?: continue
