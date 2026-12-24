@@ -1,0 +1,74 @@
+name: Export pool detector for Android
+
+on:
+  push:
+    paths:
+      - ".github/workflows/export-pool-model.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout PoolAimGuide
+        uses: actions/checkout@v4
+
+      - name: Checkout pretrained 8-ball detector
+        uses: actions/checkout@v4
+        with:
+          repository: sarataboas/8_BallPool_ComputerVision
+          ref: main
+          path: pretrained-source
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install export dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "ultralytics==8.3.0" "onnx==1.17.0"
+
+      - name: Export YOLO11s to ONNX
+        run: |
+          mkdir -p model-export
+          python - <<'PY'
+          from ultralytics import YOLO
+          source = "pretrained-source/detection_and_retrieval/ball_detection/experiments/exp10_yolo11s_imgsz1280_100epochs/weights/best.pt"
+          model = YOLO(source)
+          exported = model.export(format="onnx", imgsz=640, opset=17, simplify=False, dynamic=False)
+          import shutil
+          shutil.copy2(exported, "model-export/pool_yolo11s.onnx")
+          PY
+          cat > model-export/classes.txt <<'EOF'
+          0 Black
+          1 Cue
+          2 Solid
+          3 Striped
+          EOF
+          cat > model-export/NOTICE.txt <<'EOF'
+          Source checkpoint: sarataboas/8_BallPool_ComputerVision
+          Experiment: exp10_yolo11s_imgsz1280_100epochs
+          Architecture: YOLO11s
+          Source classes: Black, Cue, Solid, Striped
+          Export: ONNX opset 17, 640x640 input
+          IMPORTANT: This is a third-party pretrained billiards detector, not yet validated on the user's 8 Ball Pool screen recording.
+          It does not detect table boundaries, pockets, cue-stick direction, spin, or shot power.
+          The model's reported validation metrics belong to its source dataset and are not a performance claim for PoolAimGuide.
+          Review the source repository license before redistribution.
+          EOF
+          ls -lh model-export
+
+      - name: Upload ONNX model artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pool-yolo11s-onnx
+          path: model-export/
+          if-no-files-found: error
+          retention-days: 14
