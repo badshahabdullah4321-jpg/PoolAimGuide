@@ -22,7 +22,7 @@ class CueStickTracker(
     @Synchronized
     fun update(candidate: GuideLine?, nowMs: Long): GuideLine? {
         if (candidate == null || !valid(candidate)) {
-            if (nowMs < previousAt || nowMs - previousAt > maxGapMs) reset()
+            reset()
             return null
         }
         val old = previous
