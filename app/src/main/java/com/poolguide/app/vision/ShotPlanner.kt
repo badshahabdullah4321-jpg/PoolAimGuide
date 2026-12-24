@@ -23,7 +23,8 @@ object ShotPlanner {
         right: Double,
         bottom: Double,
         ballRadius: Double,
-        palette: IntArray
+        palette: IntArray,
+        ballVelocities: List<BallVelocity> = emptyList()
     ): List<GuideLine> {
         if (right <= left || bottom <= top || ballRadius <= 0.0 || palette.isEmpty()) return emptyList()
         // Pocket mouths are inset from the cushion corners/edges; targeting the
@@ -81,16 +82,30 @@ object ShotPlanner {
                     val dy = ghost.y - cue.y
                     val travel = hypot(dx, dy)
                     if (travel > EPS) {
+                        val otherObjects = allBalls.filter {
+                            distance(it, cue) > ballRadius * 1.4 && distance(it, target) > ballRadius * 1.4
+                        }
+                        val simulatedObjects = listOf(target) + otherObjects
+                        fun measuredVelocity(point: ShotPoint): BallVelocity {
+                            val index = allBalls.indexOfFirst { distance(it, point) < EPS }
+                            return ballVelocities.getOrNull(index) ?: BallVelocity(0.0, 0.0)
+                        }
+                        val cueIndex = allBalls.indexOfFirst { distance(it, cue) < EPS }
+                        val measuredCue = ballVelocities.getOrNull(cueIndex) ?: BallVelocity(0.0, 0.0)
+                        val hasLiveMotion = measuredCue.speed > 18.0 ||
+                            simulatedObjects.any { measuredVelocity(it).speed > 18.0 }
+                        val frameRate = 30.0
                         val speed = max(ballRadius * 1.25, 4.0)
                         val simulated = PoolPhysics.simulate(
                             cue = cue,
-                            objectBalls = listOf(target) + allBalls.filter {
-                                distance(it, cue) > ballRadius * 1.4 && distance(it, target) > ballRadius * 1.4
-                            },
+                            objectBalls = simulatedObjects,
                             left = left, top = top, right = right, bottom = bottom,
                             ballRadius = ballRadius,
-                            initialVx = dx / travel * speed,
-                            initialVy = dy / travel * speed,
+                            initialVx = if (hasLiveMotion) measuredCue.xPerSecond / frameRate else dx / travel * speed,
+                            initialVy = if (hasLiveMotion) measuredCue.yPerSecond / frameRate else dy / travel * speed,
+                            initialObjectVelocities = if (hasLiveMotion)
+                                simulatedObjects.map { v -> measuredVelocity(v).let { BallVelocity(it.xPerSecond / frameRate, it.yPerSecond / frameRate) } }
+                            else emptyList(),
                             maxSteps = 120
                         )
                         simulated.paths.filter { it.ballId <= 1 }.forEach { path ->
