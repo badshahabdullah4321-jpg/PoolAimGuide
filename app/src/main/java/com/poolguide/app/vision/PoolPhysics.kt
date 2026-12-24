@@ -35,7 +35,7 @@ object PoolPhysics {
         val minY = top + r; val maxY = bottom - r
         if (minX >= maxX || minY >= maxY) return PhysicsResult(emptyList(), 0, 0)
 
-        repeat(maxSteps) {
+        for (step in 0 until maxSteps) {
             var moving = false
             for (i in balls.indices) {
                 var b = balls[i]
@@ -75,7 +75,7 @@ object PoolPhysics {
                 points[i].add(b.center)
                 balls[i] = b.copy(vx = b.vx * friction, vy = b.vy * friction)
             }
-            if (!moving && balls.all { hypot(it.vx, it.vy) <= 0.025 }) return@repeat
+            if (!moving && balls.all { hypot(it.vx, it.vy) <= 0.025 }) break
         }
         return PhysicsResult(points.mapIndexed { index, path -> PhysicsPath(balls[index].id, path) }, collisions, cushions)
     }
