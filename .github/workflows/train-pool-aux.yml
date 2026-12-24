@@ -1,0 +1,47 @@
+name: Train auxiliary pool vision model
+
+on:
+  workflow_dispatch:
+    inputs:
+      epochs:
+        description: Training epochs
+        required: true
+        default: "80"
+      image_size:
+        description: Image size
+        required: true
+        default: "640"
+
+permissions:
+  contents: read
+
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install training dependencies
+        run: python -m pip install "ultralytics==8.3.0" "pyyaml>=6.0"
+      - name: Check dataset availability
+        run: |
+          test -d dataset/images/train
+          test -d dataset/images/val
+          test -d dataset/labels/train
+          test -d dataset/labels/val
+      - name: Train and export
+        run: |
+          python scripts/train_pool_aux.py --data dataset --epochs "${{ inputs.epochs }}" --imgsz "${{ inputs.image_size }}"
+      - name: Upload weights, ONNX and audit
+        uses: actions/upload-artifact@v4
+        with:
+          name: pool-aux-trained-model
+          path: |
+            runs/pool_aux/**/weights/best.pt
+            runs/pool_aux/**/*.onnx
+            training-data-audit.json
+          if-no-files-found: error
+          retention-days: 30
