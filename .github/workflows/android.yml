@@ -1,4 +1,5 @@
 name: Android debug APK
+# Validate final visual tracking updates.
 # Build and test current vision improvements.
 # Build validation for the visual AI coach.
 on:
