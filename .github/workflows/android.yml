@@ -1,4 +1,5 @@
 name: Android debug APK
+# Build validation for the visual AI coach.
 on:
   push:
     branches: [ main ]
