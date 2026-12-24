@@ -49,5 +49,13 @@ class AimOverlayView(context:Context):View(context){
         paint.textSize=11f*density
         paint.color=if(PoolBallDetector.diagnostics().startsWith("AI READY")) 0xFF80CBC4.toInt() else 0xFFFFCC80.toInt()
         canvas.drawText(PoolBallDetector.diagnostics(),12f*density,47f*density,paint)
+        if(current.guidesReady){
+            paint.textSize=10f*density
+            paint.color=0xFFFFF59D.toInt()
+            val classes="Solid ${current.solidCount} • Striped ${current.stripedCount} • 8-ball ${current.eightCount}"
+            canvas.drawText(classes,12f*density,64f*density,paint)
+            paint.color=0xFFFFCC80.toInt()
+            canvas.drawText(current.strategyMessage,12f*density,80f*density,paint)
+        }
     }
 }
