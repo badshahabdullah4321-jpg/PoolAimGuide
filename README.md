@@ -30,3 +30,7 @@ GitHub Actions runs `gradle clean testDebugUnitTest assembleDebug` and publishes
 
 ## Additional development note
 - Temporal ball-centre stabilization associates detections between adjacent frames and damps small position jitter. It deliberately drops stale associations after a short frame gap and does not claim trained tracking.
+
+
+### Ball motion estimates
+The temporal tracker now exposes per-detection image-plane velocity (pixels/second) for balls associated across consecutive frames. New or unmatched detections and frames after a tracking gap report zero/unknown motion rather than guessed velocity. These values are currently diagnostic inputs for later shot-speed and motion modelling; they are not calibrated world-space speed and do not infer spin.
