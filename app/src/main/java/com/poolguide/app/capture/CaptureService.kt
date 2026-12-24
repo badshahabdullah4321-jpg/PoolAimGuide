@@ -88,10 +88,15 @@ class CaptureService:Service(){
                 val scaled=if(scale<1f)scaleResult(detected,1f/scale) else detected
                 val ready=updateStability(scaled,frameWidth,frameHeight)
                 val smoothed=if(ready) smoothGuides(scaled) else scaled
+                // Keep geometric pocket markers and table bounds visible while the
+                // guide stabilizes; hide only shot trajectories until confidence is met.
                 val visible=if(ready) smoothed else GuideResult(
+                    table=scaled.table,
                     detectedBalls=scaled.detectedBalls,
                     message=if(scaled.guidesReady)"Locking table position…" else scaled.message,
-                    guidesReady=false
+                    guidesReady=false,
+                    cueStickLine=null,
+                    pockets=scaled.pockets
                 )
                 overlay?.post{overlay?.setGuides(visible,frameWidth,frameHeight)}
             }catch(_:Exception){
