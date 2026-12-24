@@ -51,7 +51,8 @@ class CaptureService:Service(){
         val data=intent?.getParcelableExtra<Intent>(EXTRA_RESULT_DATA)
         if(code!=Activity.RESULT_OK||data==null){stopSelf();return START_NOT_STICKY}
         try{
-            if(!OpenCVLoader.initLocal()){stopSelf();return START_NOT_STICKY}\n            if(!PoolBallDetector.initialize(this)){stopSelf();return START_NOT_STICKY}
+            if(!OpenCVLoader.initLocal()){stopSelf();return START_NOT_STICKY}
+            if(!PoolBallDetector.initialize(this)){stopSelf();return START_NOT_STICKY}
             val manager=getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             projection=manager.getMediaProjection(code,data)
             projection?.registerCallback(object:MediaProjection.Callback(){override fun onStop(){stopSelf()}},handler)
