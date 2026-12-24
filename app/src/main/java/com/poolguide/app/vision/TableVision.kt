@@ -203,7 +203,8 @@ object TableVision {
                 "Live table locked • ${candidates.size} balls",
                 true,
                 detectCueStick(tableGray, cue, rect, radius, edges, stickSegments),
-                pockets
+                pockets,
+                ballTracker.lastVelocities
             )
         } catch (_: Exception) {
             return GuideResult(message = "Detection uncertain • guides paused")
