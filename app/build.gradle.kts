@@ -5,4 +5,4 @@ android {
  compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
  kotlinOptions { jvmTarget = "17" }
 }
-dependencies { implementation("org.opencv:opencv:4.10.0"); testImplementation("junit:junit:4.13.2") }
+dependencies { implementation("org.opencv:opencv:4.10.0"); implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0"); testImplementation("junit:junit:4.13.2") }
