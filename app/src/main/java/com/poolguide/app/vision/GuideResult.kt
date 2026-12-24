@@ -8,5 +8,6 @@ data class GuideResult(
     val message:String="Searching for table",
     val guidesReady:Boolean=false,
     val cueStickLine:GuideLine?=null,
-    val pockets:List<ShotPoint> = emptyList()
+    val pockets:List<ShotPoint> = emptyList(),
+    val ballVelocities:List<BallVelocity> = emptyList()
 )
