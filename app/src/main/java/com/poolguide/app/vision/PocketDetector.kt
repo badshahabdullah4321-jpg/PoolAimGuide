@@ -37,8 +37,7 @@ object PocketDetector {
             (w - inset - 1) to (h - inset - 1)
         )
         val found = ArrayList<Pocket>()
-        try {
-            for ((cx, cy) in candidates) {
+        for ((cx, cy) in candidates) {
                 val left = max(0, cx - halfPatch)
                 val top = max(0, cy - halfPatch)
                 val right = min(w, cx + halfPatch + 1)
@@ -61,7 +60,6 @@ object PocketDetector {
                 } finally {
                     patch.release()
                 }
-            }
         }
         // Keep only observed openings. Never fabricate missing pocket locations.
         return found.sortedByDescending { it.darkness }.take(6)
