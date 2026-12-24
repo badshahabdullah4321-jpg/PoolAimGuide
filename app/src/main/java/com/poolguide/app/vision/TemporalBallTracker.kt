@@ -2,10 +2,15 @@ package com.poolguide.app.vision
 
 import kotlin.math.hypot
 
+/** Estimated image-plane velocity in pixels per second. */
+data class BallVelocity(val xPerSecond: Double, val yPerSecond: Double) {
+    val speed: Double get() = hypot(xPerSecond, yPerSecond)
+}
+
 /**
- * Short-window centre stabilizer. Associates detections by nearest-neighbour
- * distance and damps small detector jitter without holding stale balls on screen.
- * It is not a motion/velocity estimator and never fabricates missing detections.
+ * Short-window centre stabilizer and conservative image-plane motion estimator.
+ * Associations use nearest-neighbour distance; no missing ball is fabricated.
+ * Velocity is only reported for detections matched across consecutive frames.
  */
 class TemporalBallTracker(
     private val smoothing: Double = 0.32,
@@ -13,6 +18,11 @@ class TemporalBallTracker(
 ) {
     private var previous: List<ShotPoint> = emptyList()
     private var lastTimestampMs: Long = Long.MIN_VALUE
+
+    /** Aligned with the most recent update() result; unmatched/new detections have zero velocity. */
+    @Volatile
+    var lastVelocities: List<BallVelocity> = emptyList()
+        private set
 
     init {
         require(smoothing in 0.0..1.0)
@@ -22,10 +32,12 @@ class TemporalBallTracker(
     @Synchronized
     fun update(detections: List<ShotPoint>, timestampMs: Long, maxMatchDistance: Double): List<ShotPoint> {
         require(maxMatchDistance >= 0.0)
-        if (lastTimestampMs == Long.MIN_VALUE || timestampMs < lastTimestampMs ||
-            timestampMs - lastTimestampMs > maxGapMs || detections.isEmpty()) {
+        val elapsedMs = if (lastTimestampMs == Long.MIN_VALUE) 0L else timestampMs - lastTimestampMs
+        if (lastTimestampMs == Long.MIN_VALUE || elapsedMs <= 0L ||
+            elapsedMs > maxGapMs || detections.isEmpty()) {
             previous = detections.toList()
             lastTimestampMs = timestampMs
+            lastVelocities = List(detections.size) { BallVelocity(0.0, 0.0) }
             return detections.toList()
         }
 
@@ -55,6 +67,12 @@ class TemporalBallTracker(
                 old.y * smoothing + point.y * (1.0 - smoothing)
             )
         }
+        val seconds = elapsedMs / 1000.0
+        lastVelocities = output.mapIndexed { index, point ->
+            val old = matchedOld[index]
+            if (old == null) BallVelocity(0.0, 0.0)
+            else BallVelocity((point.x - old.x) / seconds, (point.y - old.y) / seconds)
+        }
         previous = output
         lastTimestampMs = timestampMs
         return output
@@ -63,6 +81,7 @@ class TemporalBallTracker(
     @Synchronized
     fun reset() {
         previous = emptyList()
+        lastVelocities = emptyList()
         lastTimestampMs = Long.MIN_VALUE
     }
 }
