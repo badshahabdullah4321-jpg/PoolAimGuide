@@ -19,6 +19,7 @@ import com.poolguide.app.overlay.AimOverlayView
 import com.poolguide.app.vision.GuideResult
 import com.poolguide.app.vision.TableVision
 import com.poolguide.app.vision.PoolBallDetector
+import com.poolguide.app.vision.ShotPoint
 import org.opencv.android.OpenCVLoader
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
