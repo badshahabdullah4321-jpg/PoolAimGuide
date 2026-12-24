@@ -40,6 +40,7 @@ object ShotPlanner {
         val output = ArrayList<GuideLine>()
         val blockers = allBalls.filter { distance(it, cue) > ballRadius * 1.4 }
         var colorIndex = 0
+        var physicsGuideAdded = false
 
         for (target in objectBalls.take(12)) {
             val color = palette[colorIndex++ % palette.size]
@@ -55,6 +56,35 @@ object ShotPlanner {
                 output.add(line(cue, ghost, color, 3.2f))
                 // Object-ball path to the selected pocket.
                 output.add(line(target, pocket, color, 3.0f))
+
+                // Add one first-order multi-ball/cushion simulation as a secondary guide.
+                // The physics engine is intentionally not used to invent spin or shot power.
+                if (!physicsGuideAdded) {
+                    val dx = ghost.x - cue.x
+                    val dy = ghost.y - cue.y
+                    val travel = hypot(dx, dy)
+                    if (travel > EPS) {
+                        val speed = max(ballRadius * 1.25, 4.0)
+                        val simulated = PoolPhysics.simulate(
+                            cue = cue,
+                            objectBalls = listOf(target) + allBalls.filter {
+                                distance(it, cue) > ballRadius * 1.4 && distance(it, target) > ballRadius * 1.4
+                            },
+                            left = left, top = top, right = right, bottom = bottom,
+                            ballRadius = ballRadius,
+                            initialVx = dx / travel * speed,
+                            initialVy = dy / travel * speed,
+                            maxSteps = 120
+                        )
+                        simulated.paths.filter { it.ballId <= 1 }.forEach { path ->
+                            val samples = path.points.filterIndexed { index, _ -> index % 4 == 0 }
+                            for (i in 0 until samples.size - 1) {
+                                output.add(line(samples[i], samples[i + 1], color, 1.35f))
+                            }
+                        }
+                        physicsGuideAdded = true
+                    }
+                }
 
                 // First-order tangent path of the cue ball after an ideal full-ball collision.
                 val approach = unit(ghost.x - cue.x, ghost.y - cue.y)
