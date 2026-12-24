@@ -26,9 +26,16 @@ object ShotPlanner {
         palette: IntArray
     ): List<GuideLine> {
         if (right <= left || bottom <= top || ballRadius <= 0.0 || palette.isEmpty()) return emptyList()
+        // Pocket mouths are inset from the cushion corners/edges; targeting the
+        // raw table rectangle corners makes the object ball hit the rail, not the pocket.
+        val inset = ballRadius * 1.35
         val pockets = listOf(
-            ShotPoint(left, top), ShotPoint((left + right) / 2.0, top), ShotPoint(right, top),
-            ShotPoint(left, bottom), ShotPoint((left + right) / 2.0, bottom), ShotPoint(right, bottom)
+            ShotPoint(left + inset, top + inset),
+            ShotPoint((left + right) / 2.0, top + inset),
+            ShotPoint(right - inset, top + inset),
+            ShotPoint(left + inset, bottom - inset),
+            ShotPoint((left + right) / 2.0, bottom - inset),
+            ShotPoint(right - inset, bottom - inset)
         )
         val output = ArrayList<GuideLine>()
         val blockers = allBalls.filter { distance(it, cue) > ballRadius * 1.4 }
