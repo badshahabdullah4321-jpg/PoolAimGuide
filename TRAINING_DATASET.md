@@ -27,3 +27,12 @@ The script audits train/validation folders, missing label files, class IDs, norm
 - A successful training run is not proof of accuracy. Review per-class precision/recall, confusion matrix, and predictions on held-out matches before shipping.
 - This model is not yet integrated into Android. Keep classical fallback and hide guides when confidence/geometry checks fail.
 - Spin and shot power are not classes in this detector; they require separate temporal data and a separately validated model.
+
+## Visual annotation review (before training)
+
+Install Pillow and generate box overlays:
+```bash
+python -m pip install pillow
+python scripts/review_pool_dataset.py --data dataset --split both --out dataset-review
+```
+Open every image in `dataset-review/train` and `dataset-review/val`. Green = table, amber = pocket opening, blue = cue stick. Confirm each box tightly covers the intended object; delete false boxes and add missed objects in the original YOLO label files. The script flags missing label files and malformed rows but cannot judge semantic correctness automatically. Do not start training until every preview is manually checked and the train/validation sets contain different gameplay sessions.
