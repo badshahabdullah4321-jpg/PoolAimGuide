@@ -22,7 +22,7 @@ import kotlin.math.min
  */
 object TableVision {
     private data class BallCandidate(val point: ShotPoint, val radius: Double, val whiteScore: Double, val group: BallGroup = BallGroup.UNKNOWN)
-    private val ballTracker = TemporalBallTracker()
+    private val ballTracker = TemporalBallTracker()\n    private val cueBallSelector = CueBallSelector()
 
     fun analyze(bitmap: Bitmap, matchAlreadyStarted: Boolean = false): GuideResult {
         val rgba = Mat()
@@ -151,18 +151,22 @@ object TableVision {
             candidates.indices.forEach { index ->
                 candidates[index] = candidates[index].copy(point = tracked[index])
             }
-            val ranked = candidates.sortedByDescending { it.whiteScore }
-            val cueCandidate = ranked.firstOrNull()
-            val runnerUp = ranked.getOrNull(1)?.whiteScore ?: 0.0
-            // A cue-ball decision must be distinctly more confident than the next
-            // brightest ball; otherwise don't draw guesses from an ambiguous cue.
-            if (cueCandidate == null || cueCandidate.whiteScore < 0.60 ||
-                cueCandidate.whiteScore - runnerUp < 0.065
-            ) {
-                return GuideResult(table = bounds, detectedBalls = candidates.size, message = "Table located; identifying cue ball", pockets = pockets)
-            }
-
-            val cue = cueCandidate.point
+            // The cue ball must be both uniquely confident and spatially stable
+            // across consecutive frames. This avoids treating a striped/bright ball
+            // as the cue ball for a single noisy frame.
+            val cue = cueBallSelector.select(
+                candidates.map { CueCandidate(it.point, it.whiteScore) },
+                expectedRadius,
+                android.os.SystemClock.elapsedRealtime()
+            ) ?: return GuideResult(
+                table = bounds,
+                detectedBalls = candidates.size,
+                message = "Table located • confirming cue ball",
+                pockets = pockets
+            )
+            val cueCandidate = candidates.minByOrNull {
+                hypot(it.point.x - cue.x, it.point.y - cue.y)
+            } ?: return GuideResult(table = bounds, detectedBalls = candidates.size, message = "Cue ball unavailable", pockets = pockets)
             val radius = candidates.map { it.radius }.sorted()[candidates.size / 2]
             val objects = candidates.filter { it !== cueCandidate }
                 .map { it.point }
