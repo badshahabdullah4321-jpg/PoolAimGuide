@@ -26,7 +26,7 @@ object PoolBallDetector {
   if(session!=null) return true
   return try {
    val file=File(context.filesDir,"pool_yolo11s.onnx")
-   if(!file.exists()) context.assets.open("pool_yolo11s.onnx").use { input -> FileOutputStream(file).use(input::copyTo) }
+   if(!file.exists()) context.assets.open("pool_yolo11s.onnx").use { input -> FileOutputStream(file).use { output -> input.copyTo(output) } }
    val e=OrtEnvironment.getEnvironment()
    val opts=OrtSession.SessionOptions().apply { setIntraOpNumThreads(2) }
    env=e; session=e.createSession(file.absolutePath,opts); true
