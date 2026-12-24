@@ -22,6 +22,7 @@ import kotlin.math.min
  */
 object TableVision {
     private data class BallCandidate(val point: ShotPoint, val radius: Double, val whiteScore: Double)
+    private val ballTracker = TemporalBallTracker()
 
     fun analyze(bitmap: Bitmap, matchAlreadyStarted: Boolean = false): GuideResult {
         val rgba = Mat()
@@ -138,8 +139,17 @@ object TableVision {
                 return GuideResult(table = bounds, detectedBalls = candidates.size, message = "Table located; waiting for balls", pockets = pockets)
             }
 
-            // Stable spatial order keeps trajectory colours/indices from jumping between frames.
+            // Stable spatial order plus short-window nearest-neighbour smoothing
+            // reduces frame-to-frame centre jitter without retaining missing balls.
             candidates.sortWith(compareBy<BallCandidate> { it.point.y }.thenBy { it.point.x })
+            val tracked = ballTracker.update(
+                candidates.map { it.point },
+                android.os.SystemClock.elapsedRealtime(),
+                max(expectedRadius * 2.8, 8.0)
+            )
+            candidates.indices.forEach { index ->
+                candidates[index] = candidates[index].copy(point = tracked[index])
+            }
             val ranked = candidates.sortedByDescending { it.whiteScore }
             val cueCandidate = ranked.firstOrNull()
             val runnerUp = ranked.getOrNull(1)?.whiteScore ?: 0.0
