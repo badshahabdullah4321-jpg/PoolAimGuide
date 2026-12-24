@@ -213,11 +213,15 @@ object TableVision {
             if (lines.isEmpty()) {
                 return GuideResult(table = bounds, detectedBalls = candidates.size, message = "Game detected • no clear shot")
             }
+            val cueStick = cueStickTracker.update(
+                detectCueStick(tableGray, cue, rect, radius, edges, stickSegments),
+                android.os.SystemClock.elapsedRealtime()
+            )
             return GuideResult(
                 lines, bounds, candidates.size,
                 "Live table locked • ${candidates.size} balls",
                 true,
-                detectCueStick(tableGray, cue, rect, radius, edges, stickSegments),
+                cueStick,
                 pockets,
                 ballTracker.lastVelocities,
                 strategy.status,
