@@ -85,22 +85,41 @@ object TableVision {
             )
             roi.release()
 
-            val candidates = ArrayList<BallCandidate>()
-            for (i in 0 until circles.cols()) {
-                val c = circles.get(0, i) ?: continue
-                if (c.size < 2) continue
-                val x = c[0] + rect.x
-                val y = c[1] + rect.y
-                val radius = if (c.size > 2) c[2] else expectedRadius
-                val margin = radius * 0.7
-                if (x < bounds.left + margin || x > bounds.right - margin ||
-                    y < bounds.top + margin || y > bounds.bottom - margin
-                ) continue
+            // Run the exported YOLO11s model on the table crop. If it cannot
+            // confidently identify both the cue ball and object balls, retain the
+            // conservative OpenCV fallback rather than inventing a cue position.
+            val aiCandidates = ArrayList<BallCandidate>()
+            val tableCrop = Bitmap.createBitmap(bitmap, rect.x, rect.y, rect.width, rect.height)
+            try {
+                for (d in PoolBallDetector.detect(tableCrop)) {
+                    val x = d.cx + rect.x
+                    val y = d.cy + rect.y
+                    if (d.classId !in 0..3) continue
+                    aiCandidates.add(BallCandidate(
+                        ShotPoint(x, y), d.radius,
+                        if (d.classId == 1) d.confidence else 0.0
+                    ))
+                }
+            } finally { tableCrop.recycle() }
 
-                // Ignore implausible radii and near-duplicate detections.
-                if (radius !in (expectedRadius * 0.62)..(expectedRadius * 1.48)) continue
-                if (candidates.any { hypot(it.point.x - x, it.point.y - y) < expectedRadius * 1.15 }) continue
-                candidates.add(BallCandidate(ShotPoint(x, y), radius, whitePatchScore(hsv, x, y, radius)))
+            val candidates = ArrayList<BallCandidate>()
+            if (aiCandidates.size >= 2 && aiCandidates.any { it.whiteScore > 0.0 }) {
+                candidates.addAll(aiCandidates)
+            } else {
+                for (i in 0 until circles.cols()) {
+                    val c = circles.get(0, i) ?: continue
+                    if (c.size < 2) continue
+                    val x = c[0] + rect.x
+                    val y = c[1] + rect.y
+                    val radius = if (c.size > 2) c[2] else expectedRadius
+                    val margin = radius * 0.7
+                    if (x < bounds.left + margin || x > bounds.right - margin ||
+                        y < bounds.top + margin || y > bounds.bottom - margin
+                    ) continue
+                    if (radius !in (expectedRadius * 0.62)..(expectedRadius * 1.48)) continue
+                    if (candidates.any { hypot(it.point.x - x, it.point.y - y) < expectedRadius * 1.15 }) continue
+                    candidates.add(BallCandidate(ShotPoint(x, y), radius, whitePatchScore(hsv, x, y, radius)))
+                }
             }
 
             if (candidates.size < 2) {
