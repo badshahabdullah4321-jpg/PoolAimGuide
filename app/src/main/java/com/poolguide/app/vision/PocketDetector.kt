@@ -37,7 +37,6 @@ object PocketDetector {
             (w - inset - 1) to (h - inset - 1)
         )
         val found = ArrayList<Pocket>()
-        val mask = Mat()
         try {
             for ((cx, cy) in candidates) {
                 val left = max(0, cx - halfPatch)
@@ -47,10 +46,12 @@ object PocketDetector {
                 if (right <= left || bottom <= top) continue
                 val patch = tableGray.submat(Rect(left, top, right - left, bottom - top))
                 try {
-                    Core.inRange(patch, Scalar(0.0), Scalar(82.0), mask)
-                    val total = patch.rows() * patch.cols()
-                    if (total == 0) continue
-                    val darkness = Core.countNonZero(mask).toDouble() / total
+                    val darkMask = Mat()
+                    val darkness = try {
+                        Core.inRange(patch, Scalar(0.0), Scalar(82.0), darkMask)
+                        val total = patch.rows() * patch.cols()
+                        if (total == 0) 0.0 else Core.countNonZero(darkMask).toDouble() / total
+                    } finally { darkMask.release() }
                     if (darkness >= minimumDarkRatio) {
                         found.add(Pocket(
                             ShotPoint((offsetX + cx).toDouble(), (offsetY + cy).toDouble()),
@@ -59,11 +60,8 @@ object PocketDetector {
                     }
                 } finally {
                     patch.release()
-                    mask.release()
                 }
             }
-        } finally {
-            mask.release()
         }
         // Keep only observed openings. Never fabricate missing pocket locations.
         return found.sortedByDescending { it.darkness }.take(6)
