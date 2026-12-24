@@ -39,34 +39,72 @@ object PoolBallDetector {
   val scale=N.toDouble()/max(bitmap.width,bitmap.height)
   val rw=(bitmap.width*scale).toInt().coerceAtLeast(1)
   val rh=(bitmap.height*scale).toInt().coerceAtLeast(1)
-  val px=(N-rw)/2; val py=(N-rh)/2
+  val px=(N-rw)/2
+  val py=(N-rh)/2
   val square=Bitmap.createBitmap(N,N,Bitmap.Config.ARGB_8888)
-  Canvas(square).apply { drawColor(Color.rgb(114,114,114)); drawBitmap(bitmap,null,Rect(px,py,px+rw,py+rh),Paint(Paint.FILTER_BITMAP_FLAG)) }
-  val pixels=IntArray(N*N); square.getPixels(pixels,0,N,0,0,N,N); square.recycle()
-  val input=FloatArray(3*N*N); val plane=N*N
-  for(i in pixels.indices){val c=pixels[i];input[i]=Color.red(c)/255f;input[plane+i]=Color.green(c)/255f;input[2*plane+i]=Color.blue(c)/255f}
+  Canvas(square).apply {
+   drawColor(Color.rgb(114,114,114))
+   drawBitmap(bitmap,null,Rect(px,py,px+rw,py+rh),Paint(Paint.FILTER_BITMAP_FLAG))
+  }
+  val pixels=IntArray(N*N)
+  square.getPixels(pixels,0,N,0,0,N,N)
+  square.recycle()
+  val input=FloatArray(3*N*N)
+  val plane=N*N
+  for(i in pixels.indices){
+   val c=pixels[i]
+   input[i]=Color.red(c)/255f
+   input[plane+i]=Color.green(c)/255f
+   input[2*plane+i]=Color.blue(c)/255f
+  }
   val tensor=OnnxTensor.createTensor(e,FloatBuffer.wrap(input),longArrayOf(1,3,N.toLong(),N.toLong()))
-  return try {
-   s.run(mapOf(s.inputNames.first() to tensor)).use { result ->
-    val out=result.get(s.outputNames.first()).orElse(null) as? OnnxTensor ?: return emptyList()
-    val shape=out.info.shape; val cf=shape.size==3 && shape[1]==8L
-    val count=if(cf) shape[2].toInt() else shape.last().toInt()
-    val fb=out.floatBuffer; val v=FloatArray(8*count); fb.rewind(); fb.get(v,0,min(v.size,fb.remaining()))
-    fun at(ch:Int,i:Int):Double { val ix=if(cf) ch*count+i else i*8+ch; return v.getOrNull(ix)?.toDouble()?:0.0 }
-    val raw=ArrayList<Detection>()
-    for(i in 0 until count){
-     var cls=0; var conf=at(4,i)
-     for(c in 1..3) if(at(4+c,i)>conf){conf=at(4+c,i);cls=c}
-     if(conf<0.30) continue
-     val x=(at(0,i)-px)/scale; val y=(at(1,i)-py)/scale
-     val radius=(at(2,i)+at(3,i))/(4.0*scale)
-     if(x>=0&&x<bitmap.width&&y>=0&&y<bitmap.height&&radius>1) raw.add(Detection(x,y,radius,cls,conf))
+  val detections:List<Detection>
+  try {
+   detections=s.run(mapOf(s.inputNames.first() to tensor)).use { result ->
+    val out=result.get(s.outputNames.first()).orElse(null) as? OnnxTensor
+    if(out==null) {
+     emptyList()
+    } else {
+     val shape=out.info.shape
+     val channelFirst=shape.size==3 && shape[1]==8L
+     val count=if(channelFirst) shape[2].toInt() else shape.last().toInt()
+     val fb=out.floatBuffer
+     val values=FloatArray(8*count)
+     fb.rewind()
+     fb.get(values,0,min(values.size,fb.remaining()))
+     fun at(channel:Int,index:Int):Double {
+      val offset=if(channelFirst) channel*count+index else index*8+channel
+      return values.getOrNull(offset)?.toDouble() ?: 0.0
+     }
+     val raw=ArrayList<Detection>()
+     for(i in 0 until count){
+      var cls=0
+      var confidence=at(4,i)
+      for(c in 1..3){
+       val candidate=at(4+c,i)
+       if(candidate>confidence){confidence=candidate;cls=c}
+      }
+      if(confidence<0.30) continue
+      val x=(at(0,i)-px)/scale
+      val y=(at(1,i)-py)/scale
+      val radius=(at(2,i)+at(3,i))/(4.0*scale)
+      if(x>=0&&x<bitmap.width&&y>=0&&y<bitmap.height&&radius>1.0){
+       raw.add(Detection(x,y,radius,cls,confidence))
+      }
+     }
+     val kept=ArrayList<Detection>()
+     for(detection in raw.sortedByDescending{it.confidence}){
+      if(kept.none{it.classId==detection.classId&&iou(it,detection)>0.45}){
+       kept.add(detection)
+      }
+     }
+     kept
     }
-    val kept=ArrayList<Detection>()
-    for(d in raw.sortedByDescending{it.confidence}) if(kept.none{it.classId==d.classId&&iou(it,d)>0.45}) kept.add(d)
-    kept
    }
-  } finally { tensor.close() }
+  } finally {
+   tensor.close()
+  }
+  return detections
  }
  private fun iou(a:Detection,b:Detection):Double {
   val w=max(0.0,min(a.cx+a.radius,b.cx+b.radius)-max(a.cx-a.radius,b.cx-b.radius))
