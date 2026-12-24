@@ -5,12 +5,21 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+  actions: read
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Download exported YOLO model\n        uses: actions/download-artifact@v4\n        with:\n          name: pool-yolo11s-onnx\n          path: app/src/main/assets\n          repository: badshahabdullah4321-jpg/PoolAimGuide\n          run-id: 51604006154\n          github-token: ${{ secrets.GITHUB_TOKEN }}\n      - uses: actions/setup-java@v4
+      - name: Download exported YOLO model
+        uses: actions/download-artifact@v4
+        with:
+          name: pool-yolo11s-onnx
+          path: app/src/main/assets
+          repository: badshahabdullah4321-jpg/PoolAimGuide
+          run-id: 51604006154
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
