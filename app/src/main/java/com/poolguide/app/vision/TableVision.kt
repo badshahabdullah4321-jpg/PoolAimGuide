@@ -32,6 +32,8 @@ object TableVision {
         val gray = Mat()
         val tableGray = Mat()
         val circles = Mat()
+        val edges = Mat()
+        val stickSegments = Mat()
         val contours = ArrayList<MatOfPoint>()
         try {
             Utils.bitmapToMat(bitmap, rgba)
@@ -65,6 +67,16 @@ object TableVision {
             ) {
                 return GuideResult(message = "Waiting for a complete pool table")
             }
+
+            val pocketInset = max(5.0, min(rect.width, rect.height) * 0.035)
+            val pockets = listOf(
+                ShotPoint(rect.x + pocketInset, rect.y + pocketInset),
+                ShotPoint(rect.x + rect.width / 2.0, rect.y + pocketInset),
+                ShotPoint(rect.x + rect.width - pocketInset, rect.y + pocketInset),
+                ShotPoint(rect.x + pocketInset, rect.y + rect.height - pocketInset),
+                ShotPoint(rect.x + rect.width / 2.0, rect.y + rect.height - pocketInset),
+                ShotPoint(rect.x + rect.width - pocketInset, rect.y + rect.height - pocketInset)
+            )
 
             val bounds = RectF(
                 rect.x.toFloat(), rect.y.toFloat(),
@@ -123,7 +135,7 @@ object TableVision {
             }
 
             if (candidates.size < 2) {
-                return GuideResult(table = bounds, detectedBalls = candidates.size, message = "Table located; waiting for balls")
+                return GuideResult(table = bounds, detectedBalls = candidates.size, message = "Table located; waiting for balls", pockets = pockets)
             }
 
             // Stable spatial order keeps trajectory colours/indices from jumping between frames.
@@ -136,7 +148,7 @@ object TableVision {
             if (cueCandidate == null || cueCandidate.whiteScore < 0.60 ||
                 cueCandidate.whiteScore - runnerUp < 0.065
             ) {
-                return GuideResult(table = bounds, detectedBalls = candidates.size, message = "Table located; identifying cue ball")
+                return GuideResult(table = bounds, detectedBalls = candidates.size, message = "Table located; identifying cue ball", pockets = pockets)
             }
 
             val cue = cueCandidate.point
@@ -146,7 +158,7 @@ object TableVision {
                 .filter { hypot(it.x - cue.x, it.y - cue.y) > radius * 1.8 }
 
             if (objects.isEmpty()) {
-                return GuideResult(table = bounds, detectedBalls = candidates.size, message = "Waiting for object balls")
+                return GuideResult(table = bounds, detectedBalls = candidates.size, message = "Waiting for object balls", pockets = pockets)
             }
 
             // Before the match is confirmed, require a dispersed object-ball field.
@@ -157,7 +169,8 @@ object TableVision {
                 return GuideResult(
                     table = bounds,
                     detectedBalls = candidates.size,
-                    message = "Table locked • waiting for game to start"
+                    message = "Table locked • waiting for game to start",
+                    pockets = pockets
                 )
             }
 
@@ -178,7 +191,9 @@ object TableVision {
             return GuideResult(
                 lines, bounds, candidates.size,
                 "Live table locked • ${candidates.size} balls",
-                true
+                true,
+                detectCueStick(tableGray, cue, rect, radius, edges, stickSegments),
+                pockets
             )
         } catch (_: Exception) {
             return GuideResult(message = "Detection uncertain • guides paused")
@@ -191,8 +206,45 @@ object TableVision {
             gray.release()
             tableGray.release()
             circles.release()
+            edges.release()
+            stickSegments.release()
             contours.forEach { it.release() }
         }
+    }
+
+
+    /**
+     * Finds a long cue-like line ending close to the detected cue ball.
+     * Visual hint only; never used to trigger or control a shot.
+     */
+    private fun detectCueStick(
+        tableGray: Mat, cue: ShotPoint, table: org.opencv.core.Rect,
+        radius: Double, edges: Mat, segments: Mat
+    ): GuideLine? {
+        return try {
+            Imgproc.Canny(tableGray, edges, 45.0, 130.0)
+            Imgproc.HoughLinesP(edges, segments, 1.0, Math.PI / 180.0,
+                max(28, (radius * 3.2).toInt()), max(32.0, radius * 7.0), max(8.0, radius * 1.8))
+            var best: Pair<Double, GuideLine>? = null
+            for (i in 0 until segments.rows()) {
+                val v = segments.get(i, 0) ?: continue
+                if (v.size < 4) continue
+                val x1 = v[0] + table.x; val y1 = v[1] + table.y
+                val x2 = v[2] + table.x; val y2 = v[3] + table.y
+                val length = hypot(x2 - x1, y2 - y1)
+                if (length < radius * 7.0) continue
+                val d1 = hypot(x1 - cue.x, y1 - cue.y)
+                val d2 = hypot(x2 - cue.x, y2 - cue.y)
+                val near = min(d1, d2)
+                if (near > radius * 4.5) continue
+                val score = length - near * 2.0
+                val line = if (d1 <= d2)
+                    GuideLine(x1.toFloat(), y1.toFloat(), x2.toFloat(), y2.toFloat(), Color.WHITE, 2.0f)
+                else GuideLine(x2.toFloat(), y2.toFloat(), x1.toFloat(), y1.toFloat(), Color.WHITE, 2.0f)
+                if (best == null || score > best!!.first) best = score to line
+            }
+            best?.second
+        } catch (_: Exception) { null }
     }
 
     private fun looksLikePostBreakLayout(objects: List<ShotPoint>, table: org.opencv.core.Rect, radius: Double): Boolean {
