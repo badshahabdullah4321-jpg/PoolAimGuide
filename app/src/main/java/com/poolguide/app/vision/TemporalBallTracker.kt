@@ -42,11 +42,10 @@ class TemporalBallTracker(
         val usedOld = HashSet<Int>()
         val matchedOld = HashMap<Int, ShotPoint>()
         for (match in matches) {
-            if (usedCurrent.add(match.current) && usedOld.add(match.old)) {
-                matchedOld[match.current] = previous[match.old]
-            } else {
-                usedCurrent.remove(match.current)
-            }
+            if (match.current in usedCurrent || match.old in usedOld) continue
+            usedCurrent.add(match.current)
+            usedOld.add(match.old)
+            matchedOld[match.current] = previous[match.old]
         }
 
         val output = detections.mapIndexed { index, point ->
