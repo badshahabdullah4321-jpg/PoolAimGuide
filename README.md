@@ -16,8 +16,8 @@ Experimental Android 8 Ball Pool visual aim-assistant prototype.
 - Table detection is still a green-felt heuristic and uses a bounding rectangle, not calibrated four-rail and six-pocket detection.
 - Ball candidates come from Hough circles; false positives and missed balls remain possible.
 - Cue-ball colour scoring can reject a real cue ball or confuse it with a white stripe/highlight.
-- Pocket locations are estimated from table bounds, not individually detected.
-- Ball positions are not persistently tracked or motion-predicted across frames; only table-region stability is checked.
+- Pocket locations are estimated from table bounds, not individually detected. Pocket anchors remain visible while shot guides stabilize.
+- Ball centres now use short-window nearest-neighbour association and jitter damping; this is not a full velocity/trajectory tracker and does not infer missing detections.
 - Collision, spin, speed, throw, cushion elasticity, and multi-rail physics are simplified; lines are estimates, not guaranteed shot predictions.
 - The six-ball startup gate can delay or prevent activation if the detector cannot see enough balls.
 - No test has been performed on the user's actual Android device/gameplay. Frame rate, overlay alignment, capture recursion, and game compatibility remain unverified.
@@ -26,3 +26,7 @@ Do not rely on the guides as guaranteed shot outcomes. The app does not automate
 
 ## Build
 GitHub Actions runs `gradle clean testDebugUnitTest assembleDebug` and publishes a debug APK prerelease.
+
+
+## Additional development note
+- Temporal ball-centre stabilization associates detections between adjacent frames and damps small position jitter. It deliberately drops stale associations after a short frame gap and does not claim trained tracking.
