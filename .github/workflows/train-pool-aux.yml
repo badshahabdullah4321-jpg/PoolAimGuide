@@ -3,14 +3,20 @@ name: Train auxiliary pool vision model
 on:
   workflow_dispatch:
     inputs:
+      dataset_url:
+        description: Optional HTTPS URL to the prepared dataset ZIP (images/, labels/, pool_aux.yaml at ZIP root)
+        required: false
+        type: string
       epochs:
         description: Training epochs
         required: true
         default: "80"
+        type: string
       image_size:
         description: Image size
         required: true
         default: "640"
+        type: string
 
 permissions:
   contents: read
@@ -24,17 +30,68 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Install training dependencies
-        run: python -m pip install "ultralytics==8.3.0" "pyyaml>=6.0"
-      - name: Check dataset availability
+
+      - name: Download and safely extract supplied dataset ZIP
+        if: ${{ inputs.dataset_url != '' }}
+        env:
+          DATASET_URL: ${{ inputs.dataset_url }}
         run: |
+          python - <<'PY'
+          import os
+          import pathlib
+          import urllib.parse
+          import urllib.request
+          import zipfile
+
+          url = os.environ["DATASET_URL"].strip()
+          parsed = urllib.parse.urlparse(url)
+          if parsed.scheme != "https" or not parsed.netloc:
+              raise SystemExit("dataset_url must be a valid HTTPS URL")
+          archive = pathlib.Path("dataset-upload.zip")
+          request = urllib.request.Request(url, headers={"User-Agent": "PoolAimGuide-training/1.0"})
+          with urllib.request.urlopen(request, timeout=90) as response, archive.open("wb") as out:
+              while True:
+                  chunk = response.read(1024 * 1024)
+                  if not chunk:
+                      break
+                  out.write(chunk)
+          with zipfile.ZipFile(archive) as zf:
+              root = pathlib.Path("dataset").resolve()
+              for info in zf.infolist():
+                  target = (root / info.filename).resolve()
+                  if target != root and root not in target.parents:
+                      raise SystemExit(f"Unsafe ZIP path: {info.filename}")
+              zf.extractall(root)
+          archive.unlink()
+          PY
+
+      - name: Verify dataset structure and class map
+        run: |
+          test -f dataset/pool_aux.yaml
           test -d dataset/images/train
           test -d dataset/images/val
           test -d dataset/labels/train
           test -d dataset/labels/val
+          python - <<'PY'
+          import yaml
+          from pathlib import Path
+          cfg = yaml.safe_load(Path("dataset/pool_aux.yaml").read_text())
+          names = cfg.get("names", {})
+          if isinstance(names, list):
+              names = dict(enumerate(names))
+          names = [names[i] if i in names else names[str(i)] for i in range(len(names))]
+          if names not in (["table", "pocket"], ["table", "pocket", "cue_stick"]):
+              raise SystemExit(f"Unsupported class mapping: {names}")
+          print("Dataset classes:", names)
+          PY
+
+      - name: Install training dependencies
+        run: python -m pip install "ultralytics==8.3.0" "pyyaml>=6.0"
+
       - name: Train and export
         run: |
           python scripts/train_pool_aux.py --data dataset --epochs "${{ inputs.epochs }}" --imgsz "${{ inputs.image_size }}"
+
       - name: Upload weights, ONNX and audit
         uses: actions/upload-artifact@v4
         with:
