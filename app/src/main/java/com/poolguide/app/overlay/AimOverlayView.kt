@@ -20,7 +20,17 @@ class AimOverlayView(context:Context):View(context){
         val current=result
         val sx=width.toFloat()/sourceWidth.toFloat()
         val sy=height.toFloat()/sourceHeight.toFloat()
+        current.pockets.forEach { pocket ->
+            paint.color=0xFFFFD54F.toInt();paint.style=Paint.Style.STROKE
+            paint.strokeWidth=2f* ((sx+sy)*0.5f)
+            canvas.drawCircle(pocket.x.toFloat()*sx,pocket.y.toFloat()*sy,7f*resources.displayMetrics.density,paint)
+        }
         if(current.guidesReady){
+            current.cueStickLine?.let { cueLine ->
+                paint.color=0xFFFFFFFF.toInt();paint.style=Paint.Style.STROKE
+                paint.strokeWidth=cueLine.width*((sx+sy)*0.5f)
+                canvas.drawLine(cueLine.x1*sx,cueLine.y1*sy,cueLine.x2*sx,cueLine.y2*sy,paint)
+            }
             current.table?.let{
                 paint.color=0xAA00E676.toInt();paint.style=Paint.Style.STROKE;paint.strokeWidth=2f
                 canvas.drawRect(RectF(it.left*sx,it.top*sy,it.right*sx,it.bottom*sy),paint)
