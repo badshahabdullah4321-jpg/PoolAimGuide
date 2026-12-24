@@ -34,3 +34,7 @@ GitHub Actions runs `gradle clean testDebugUnitTest assembleDebug` and publishes
 
 ### Ball motion estimates
 The temporal tracker now exposes per-detection image-plane velocity (pixels/second) for balls associated across consecutive frames. New or unmatched detections and frames after a tracking gap report zero/unknown motion rather than guessed velocity. These values are currently diagnostic inputs for later shot-speed and motion modelling; they are not calibrated world-space speed and do not infer spin.
+
+
+### 8-ball strategy rule gate
+A conservative strategy module now filters candidate targets for an open table, a supplied solids/stripes assignment, and an explicitly confirmed 8-ball-on state. It refuses to guess legal targets when the player's group is unknown. This is a rule-gating foundation, not a complete referee: turn, fouls, break status, group assignment and called-pocket requirements still need verified game-state inputs. The current detector does not yet reliably derive all of those facts from gameplay.
